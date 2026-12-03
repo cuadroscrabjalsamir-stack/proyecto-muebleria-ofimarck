@@ -1,5 +1,6 @@
 package com.ofimarck.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 
@@ -31,6 +32,7 @@ public class MovimientoInventario {
     @Column(name = "motivo", nullable = false, length = 200)
     private String motivo;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_pedido")
     private Pedido pedido;
