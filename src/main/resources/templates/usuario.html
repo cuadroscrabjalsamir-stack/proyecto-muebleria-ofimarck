@@ -495,11 +495,9 @@
                     const tr = document.createElement('tr');
                     const img = item.urlImagen || '/img/img_sofa.jpg';
                     tr.innerHTML = `
-                        <td>
-                            <div class="d-flex align-items-center">
-                                <img src="${img}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;me-2" onerror="this.src='/img/img_sofa.jpg'">
-                                ${item.nombre || 'Producto'}
-                            </div>
+                        <td>${item.nombre || 'Producto'}</td>
+                        <td class="text-center">
+                            <img src="${img}" alt="${item.nombre}" style="width:40px;height:40px;object-fit:cover;border-radius:4px;" onerror="this.src='/img/img_sofa.jpg'">
                         </td>
                         <td>S/ ${Number(item.precioUnitario || 0).toFixed(2)}</td>
                         <td>

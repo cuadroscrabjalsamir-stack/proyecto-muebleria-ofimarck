@@ -95,8 +95,9 @@ public class SecurityConfig {
             )
 
             .headers(headers -> headers
-                .frameOptions(frame -> frame.disable())
-                .httpStrictTransportSecurity(hsts -> hsts.disable())
+                .frameOptions(frame -> frame.sameOrigin())
+                .referrerPolicy(referrer -> referrer.policy(
+                        org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
             )
 
             // Puente sesión manual -> SecurityContext (antes de las reglas de autorización)
@@ -128,6 +129,10 @@ public class SecurityConfig {
 
                 // Catálogo público: visible sin iniciar sesión (igual que la vista /catalogo)
                 .requestMatchers(HttpMethod.GET, "/api/productos", "/api/productos/**").permitAll()
+
+                // Monitoreo: salud e información públicos; métricas y loggers solo ADMIN
+                .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+                .requestMatchers("/actuator/**").hasRole("ADMIN")
 
                 // API de administración: SOLO rol ADMIN
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")

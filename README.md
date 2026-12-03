@@ -23,7 +23,7 @@ Plataforma integral de comercio electrónico y gestión de inventarios para **Mu
 - **Datos Semilla:**
   - Roles (`ADMIN`, `CLIENTE`), categorías (`Salas`, `Comedores`, `Dormitorios`, `Oficina`), catálogo oficial de productos e imágenes del proyecto, usuario administrador y pedido de demostración.
 
-### 2. Backend (Java 17 / Spring Boot 3.2.5)
+### 2. Backend (Java 17 / Spring Boot 3.2.12)
 - **Arquitectura:** MVC por capas (Controlador -> Servicio -> Repositorio / DAO -> Dominio).
 - **Seguridad:** Spring Security con codificación de contraseñas mediante `BCryptPasswordEncoder`.
 - **Módulo de Reportes:**
@@ -51,6 +51,26 @@ Plataforma integral de comercio electrónico y gestión de inventarios para **Mu
 - **Validación de Pagos:** Panel para aprobar o rechazar transferencias bancarias.
 - **Exportación:** Botones de descarga directa de reportes en Excel y PDF.
 - **Usuarios & Roles:** Monitoreo y control de acceso.
+
+---
+
+## 🐳 Despliegue (Docker y Render)
+
+La guía completa, con verificación local, publicación en Render y diagnóstico de
+errores, está en [`DESPLIEGUE-DOCKER-RENDER.md`](DESPLIEGUE-DOCKER-RENDER.md).
+
+Resumen:
+
+```powershell
+Copy-Item .env.example .env   # define DB_PASSWORD
+docker compose up --build -d
+Invoke-RestMethod http://localhost:8080/actuator/health
+docker compose down
+```
+
+En Render se usa el perfil `production` y la base gestionada definida en
+`render.yaml`. La imagen no contiene credenciales: se inyectan como variables de
+entorno.
 
 ---
 

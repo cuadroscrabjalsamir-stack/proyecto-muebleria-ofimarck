@@ -1,0 +1,7 @@
+﻿:root { --ofimarck-primary: #0d6efd; --ofimarck-dark: #212529; }
+body { background: #f5f7fa; color: #1f2933; }
+.navbar-brand { font-weight: 700; letter-spacing: .2px; }
+.card { border: 0; box-shadow: 0 2px 12px rgba(15, 23, 42, .08); }
+.card-img-top { height: 220px; object-fit: cover; }
+.table thead th { white-space: nowrap; }
+.btn-primary { background: var(--ofimarck-primary); border-color: var(--ofimarck-primary); }

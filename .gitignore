@@ -62,3 +62,8 @@ target/classes/application.properties
 # Test coverage
 target/site/
 target/*.xml
+
+# Operacion y respaldos
+logs/
+backups/
+src/main/resources/application-local.properties

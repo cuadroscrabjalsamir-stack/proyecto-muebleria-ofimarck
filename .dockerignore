@@ -1,0 +1,18 @@
+target/
+logs/
+backups/
+.git/
+.gitignore
+.idea/
+.vscode/
+*.log
+*.iml
+Dockerfile
+docker-compose.yml
+
+# Credenciales locales: nunca deben viajar dentro de la imagen.
+# El contenedor usa el perfil "production" con variables de entorno.
+.env
+.env.*
+src/main/resources/application.properties
+src/main/resources/application-local.properties

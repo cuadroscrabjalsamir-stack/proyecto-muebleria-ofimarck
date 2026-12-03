@@ -1,0 +1,13 @@
+# Ejemplo de programacion para Linux (instalar con: crontab scripts/ofimarck-backup.cron)
+# No escriba la contrasena en este archivo: use /etc/ofimarck/.env con permisos 600.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Respaldo diario a las 02:00
+0 2 * * * . /etc/ofimarck/.env && /opt/ofimarck/scripts/backup-db.sh >> /opt/ofimarck/logs/backup-cron.log 2>&1
+
+# Healthcheck cada 15 minutos
+*/15 * * * * . /etc/ofimarck/.env && /opt/ofimarck/scripts/healthcheck.sh >> /opt/ofimarck/logs/healthcheck-cron.log 2>&1
+
+# Limpieza de logs los domingos a las 03:00
+0 3 * * 0 find /opt/ofimarck/logs -type f \( -name '*.log' -o -name '*.gz' \) -mtime +30 -delete

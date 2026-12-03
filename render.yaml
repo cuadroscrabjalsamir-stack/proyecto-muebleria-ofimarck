@@ -1,0 +1,48 @@
+# Blueprint de Render para el Sistema Web Muebleria Ofimarck.
+# La aplicacion corre con el perfil "production" y lee la base desde DB_HOST,
+# DB_PORT y DB_NAME. No se usa connectionString porque Render la entrega como
+# postgresql://... y Spring requiere jdbc:postgresql://...
+services:
+  - type: web
+    name: ofimarck-web
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: production
+      - key: DB_HOST
+        fromDatabase:
+          name: ofimarck-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: ofimarck-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: ofimarck-db
+          property: database
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: ofimarck-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: ofimarck-db
+          property: password
+      # Opcionales: se pueden dejar vacias. Render las pide al crear el Blueprint.
+      - key: MAIL_HOST
+        sync: false
+      - key: MAIL_USER
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+
+databases:
+  - name: ofimarck-db
+    databaseName: muebles_ofimarck
+    user: ofimarck
+    plan: free

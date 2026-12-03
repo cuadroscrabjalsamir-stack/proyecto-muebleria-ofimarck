@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: ofimarck-db
+    environment:
+      POSTGRES_DB: muebles_ofimarck
+      POSTGRES_USER: ${DB_USERNAME:-ofimarck}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-cambiar-clave}
+      TZ: America/Lima
+    volumes:
+      - pgdata_ofimarck:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ofimarck-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/muebles_ofimarck?currentSchema=muebleria,public
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-ofimarck}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-cambiar-clave}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USER: ${MAIL_USER:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      TZ: America/Lima
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+volumes:
+  pgdata_ofimarck:
