@@ -2,8 +2,11 @@ package com.ofimarck.controller;
 
 import com.ofimarck.domain.Categoria;
 import com.ofimarck.domain.Producto;
+import com.ofimarck.domain.Usuario;
 import com.ofimarck.service.CategoriaService;
 import com.ofimarck.service.ProductoService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Controller;
@@ -56,22 +59,37 @@ public class CatalogoViewController {
      * @param model modelo Thymeleaf
      * @return nombre de la vista Thymeleaf {@code catalogo}
      */
-    @GetMapping("/catalogo")
+    @GetMapping({"/", "/catalogo"})
     public String mostrarCatalogo(@RequestParam(required = false) Integer categoriaId,
                                   @RequestParam(required = false) Boolean estado,
                                   @RequestParam(required = false) String termino,
+                                  HttpServletRequest request,
                                   Model model) {
-        List<Producto> productos = productoService.listarTodos(categoriaId, estado, termino);
+        // La tienda pública siempre muestra productos activos.
+        Boolean estadoFiltro = Boolean.FALSE.equals(estado) ? Boolean.FALSE : Boolean.TRUE;
+        List<Producto> productos = productoService.listarTodos(categoriaId, estadoFiltro, termino);
         List<Categoria> categorias = categoriaService.listarActivas();
 
         model.addAttribute("productos", productos);
+        model.addAttribute("productosDestacados", productos.stream().limit(3).toList());
         model.addAttribute("categorias", categorias);
         model.addAttribute("categoriaSeleccionada", categoriaId);
-        model.addAttribute("estadoSeleccionado", estado);
+        model.addAttribute("estadoSeleccionado", estadoFiltro);
         model.addAttribute("terminoBusqueda", termino);
 
+        // Datos mínimos del usuario para la interfaz (nunca el hash de contraseña).
+        HttpSession session = request.getSession(false);
+        Usuario usuario = session != null
+                ? (Usuario) session.getAttribute("USUARIO_LOGUEADO")
+                : null;
+        model.addAttribute("logueado", usuario != null);
+        model.addAttribute("usuarioId", usuario != null ? usuario.getIdUsuario() : 0);
+        model.addAttribute("usuarioNombre", usuario != null ? usuario.getNombres() : "");
+        model.addAttribute("usuarioRol", usuario != null && usuario.getRol() != null
+                ? usuario.getRol().getNombreRol() : "");
+
         log.debug("catalogo_vista_renderizada categoriaId={} estado={} termino={} productos={}",
-                categoriaId, estado, termino, productos.size());
+                categoriaId, estadoFiltro, termino, productos.size());
 
         return "catalogo";
     }

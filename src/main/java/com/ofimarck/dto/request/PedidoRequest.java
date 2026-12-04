@@ -12,7 +12,10 @@ public class PedidoRequest {
     @NotBlank(message = "El método de pago es obligatorio")
     private String metodoPago;
 
-    @NotBlank(message = "La referencia es obligatoria")
+    /**
+     * Campo conservado por compatibilidad. La referencia real la genera el
+     * servidor y este valor es ignorado en el checkout.
+     */
     private String referencia;
 
     public PedidoRequest() {

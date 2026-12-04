@@ -1,7 +1,6 @@
 package com.ofimarck.controller;
 
 import com.ofimarck.domain.Usuario;
-import com.ofimarck.dto.request.LoginRequest;
 import com.ofimarck.dto.request.RegistroRequest;
 import com.ofimarck.exception.BadRequestException;
 import com.ofimarck.service.UsuarioService;
@@ -16,8 +15,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import java.util.Optional;
-
 @Controller
 @RequestMapping
 public class UsuarioViewController {
@@ -28,61 +25,13 @@ public class UsuarioViewController {
         this.usuarioService = usuarioService;
     }
 
+    /**
+     * La vista de login se reemplazó por el modal de la tienda.
+     * Se conserva la ruta como redirección para enlaces antiguos.
+     */
     @GetMapping("/login")
-    public String mostrarLogin(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session != null && session.getAttribute("USUARIO_LOGUEADO") != null) {
-            Usuario usuario = (Usuario) session.getAttribute("USUARIO_LOGUEADO");
-            if ("ADMIN".equalsIgnoreCase(usuario.getRol().getNombreRol())) {
-                return "redirect:/admin";
-            }
-            return "redirect:/usuario";
-        }
-        return "login";
-    }
-
-    @PostMapping("/login")
-    public String iniciarSesion(@ModelAttribute @Valid LoginRequest loginRequest,
-                                BindingResult result,
-                                HttpServletRequest httpRequest,
-                                Model model) {
-        if (result.hasErrors()) {
-            model.addAttribute("error", "Correo y contraseña son obligatorios");
-            model.addAttribute("correo", loginRequest.getCorreo());
-            return "login";
-        }
-
-        Optional<Usuario> usuarioOpt = usuarioService.buscarPorCorreo(loginRequest.getCorreo());
-        if (usuarioOpt.isEmpty()) {
-            model.addAttribute("error", "Credenciales incorrectas");
-            model.addAttribute("correo", loginRequest.getCorreo());
-            return "login";
-        }
-
-        Usuario usuario = usuarioOpt.get();
-        if (!usuario.getEstado()) {
-            model.addAttribute("error", "La cuenta se encuentra inactiva");
-            model.addAttribute("correo", loginRequest.getCorreo());
-            return "login";
-        }
-
-        if (!usuarioService.verificarPassword(loginRequest.getPassword(), usuario.getPasswordHash())) {
-            model.addAttribute("error", "Credenciales incorrectas");
-            model.addAttribute("correo", loginRequest.getCorreo());
-            return "login";
-        }
-
-        usuarioService.registrarAcceso(usuario.getIdUsuario());
-        HttpSession session = httpRequest.getSession(true);
-        session.setAttribute("USUARIO_LOGUEADO", usuario);
-        session.setAttribute("ID_USUARIO", usuario.getIdUsuario());
-        session.setAttribute("ROL", usuario.getRol().getNombreRol());
-
-        String rol = usuario.getRol().getNombreRol();
-        if ("ADMIN".equalsIgnoreCase(rol)) {
-            return "redirect:/admin";
-        }
-        return "redirect:/usuario";
+    public String mostrarLogin() {
+        return "redirect:/?login=1";
     }
 
     @GetMapping("/registro")
@@ -109,7 +58,7 @@ public class UsuarioViewController {
                     registroRequest.getPassword()
             );
             model.addAttribute("exito", "Cuenta creada exitosamente. Ya puede iniciar sesión.");
-            return "redirect:/login";
+            return "redirect:/?registro=1";
         } catch (BadRequestException e) {
             model.addAttribute("error", e.getMessage());
             return "registro";
@@ -120,7 +69,7 @@ public class UsuarioViewController {
     public String panelUsuario(HttpServletRequest request, Model model) {
         HttpSession session = request.getSession(false);
         if (session == null || session.getAttribute("USUARIO_LOGUEADO") == null) {
-            return "redirect:/login";
+            return "redirect:/?login=1&redirect=/usuario";
         }
         Usuario usuario = (Usuario) session.getAttribute("USUARIO_LOGUEADO");
         model.addAttribute("usuario", usuario);
@@ -133,6 +82,6 @@ public class UsuarioViewController {
         if (session != null) {
             session.invalidate();
         }
-        return "redirect:/login";
+        return "redirect:/";
     }
 }

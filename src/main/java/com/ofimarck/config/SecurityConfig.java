@@ -41,9 +41,12 @@ import java.util.List;
  *         <li>{@code /api/auth/**}: acceso público (login, registro, recuperación).</li>
  *         <li>{@code /api/admin/**}: solo rol {@code ADMIN}. Cualquier otro rol
  *         recibe HTTP 403.</li>
- *         <li>{@code /api/**}: acceso autenticado para clientes (carrito, pedidos, catálogo).</li>
- *         <li>Vistas Thymeleaf ({@code /}, {@code /login}, {@code /carrito}, {@code /catalogo}, etc.):
- *         acceso público para renderizar; las rutas de sesión manejan su propia redirección.</li>
+ *         <li>{@code /api/productos/**} y {@code /api/carrito/**}: públicos (catálogo
+ *         y carrito anónimo en sesión).</li>
+ *         <li>{@code /api/**}: acceso autenticado para el resto (pedidos, direcciones).</li>
+ *         <li>Vistas Thymeleaf ({@code /}, {@code /registro}, {@code /carrito}, {@code /catalogo}, etc.):
+ *         acceso público para renderizar; las rutas de sesión manejan su propia redirección.
+ *         El inicio de sesión se realiza desde el modal de la tienda.</li>
  *       </ul>
  *   </li>
  *
@@ -130,6 +133,9 @@ public class SecurityConfig {
                 // Catálogo público: visible sin iniciar sesión (igual que la vista /catalogo)
                 .requestMatchers(HttpMethod.GET, "/api/productos", "/api/productos/**").permitAll()
 
+                // Carrito anónimo: se guarda en la sesión; el login se exige al pagar
+                .requestMatchers("/api/carrito/**").permitAll()
+
                 // Monitoreo: salud e información públicos; métricas y loggers solo ADMIN
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers("/actuator/**").hasRole("ADMIN")
@@ -141,7 +147,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/**").authenticated()
 
                 // Vistas Thymeleaf y recursos estáticos: públicas
-                .requestMatchers("/", "/login", "/registro", "/catalogo", "/carrito", "/usuario",
+                .requestMatchers("/", "/login", "/logout", "/registro", "/catalogo", "/carrito", "/usuario",
                     "/admin", "/admin/**", "/css/**", "/js/**", "/img/**", "/*.html", "/favicon.ico")
                 .permitAll()
 

@@ -19,6 +19,7 @@ import com.ofimarck.repository.DireccionEnvioRepository;
 import com.ofimarck.repository.PedidoRepository;
 import com.ofimarck.repository.ProductoRepository;
 import com.ofimarck.repository.UsuarioRepository;
+import com.ofimarck.util.ReferenciaPagoUtil;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
 import jakarta.servlet.http.HttpSession;
@@ -61,6 +62,9 @@ import java.util.stream.Collectors;
 public class PedidoClienteService implements IPedidoClienteService {
 
     private static final Logger log = LoggerFactory.getLogger(PedidoClienteService.class);
+
+    /** Atributo de sesión donde se guarda la referencia generada para el checkout. */
+    public static final String REFERENCIA_SESSION_ATTR = "REFERENCIA_PAGO";
 
     private final PedidoRepository pedidoRepository;
     private final DireccionEnvioRepository direccionRepository;
@@ -162,13 +166,17 @@ public class PedidoClienteService implements IPedidoClienteService {
 
         pedidoGuardado.getDetalles().addAll(detalles);
 
+        // Referencia generada por el servidor: el valor enviado por el cliente
+        // se ignora por completo para evitar manipulaciones.
+        String referencia = obtenerReferenciaSesion(session);
+
         // Crear pago pendiente
         Pago pago = new Pago();
         pago.setPedido(pedidoGuardado);
         pago.setMetodo(request.getMetodoPago());
         pago.setEstado("PENDIENTE");
         pago.setMonto(total);
-        pago.setReferencia(request.getReferencia());
+        pago.setReferencia(referencia);
         pedidoGuardado.setPago(pago);
 
         // Crear envío pendiente
@@ -180,8 +188,9 @@ public class PedidoClienteService implements IPedidoClienteService {
 
         pedidoRepository.save(pedidoGuardado);
 
-        // Limpiar carrito después de crear el pedido
+        // Limpiar carrito y referencia temporal después de crear el pedido
         carritoService.limpiarCarrito(session);
+        session.removeAttribute(REFERENCIA_SESSION_ATTR);
 
         // Evento de auditoría: pedido registrado (no datos sensibles)
         log.info("pedido_registrado idPedido={} codigo={} idUsuario={} total={} estado={}",
@@ -192,7 +201,8 @@ public class PedidoClienteService implements IPedidoClienteService {
                 pedidoGuardado.getCodigo(),
                 pedidoGuardado.getTotal(),
                 pedidoGuardado.getEstado(),
-                pedidoGuardado.getFechaPedido()
+                pedidoGuardado.getFechaPedido(),
+                referencia
         );
     }
 
@@ -295,6 +305,18 @@ public class PedidoClienteService implements IPedidoClienteService {
         return dto;
     }
 
+    /**
+     * Reutiliza la referencia generada al abrir el checkout o crea una nueva.
+     * Nunca toma el valor enviado por el navegador.
+     */
+    public static String obtenerReferenciaSesion(HttpSession session) {
+        Object enSesion = session.getAttribute(REFERENCIA_SESSION_ATTR);
+        if (enSesion instanceof String referencia && !referencia.isBlank()) {
+            return referencia;
+        }
+        return ReferenciaPagoUtil.generar();
+    }
+
     private String buildDireccionSnapshot(DireccionEnvio direccion) {
         return String.format(
                 "{\"destinatario\":\"%s\",\"telefono\":\"%s\",\"departamento\":\"%s\",\"provincia\":\"%s\",\"distrito\":\"%s\",\"direccion\":\"%s\",\"referencia\":\"%s\"}",
@@ -314,7 +336,8 @@ public class PedidoClienteService implements IPedidoClienteService {
                 pedido.getCodigo(),
                 pedido.getTotal(),
                 pedido.getEstado(),
-                pedido.getFechaPedido()
+                pedido.getFechaPedido(),
+                pedido.getPago() != null ? pedido.getPago().getReferencia() : null
         );
     }
 }

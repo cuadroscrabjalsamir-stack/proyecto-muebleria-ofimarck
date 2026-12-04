@@ -5,7 +5,7 @@ Plataforma integral de comercio electrónico y gestión de inventarios para **Mu
 ## 🚀 Componentes Desarrollados
 
 ### 1. Base de Datos Relacional (PostgreSQL 15+)
-- **Esquema:** `muebleria` con 11 tablas relacionales normalizadas (3FN):
+- **Esquema:** `muebleria` con 12 tablas relacionales normalizadas (3FN):
   - `rol`, `usuario`, `direccion_envio`
   - `categoria`, `producto`
   - `pedido`, `detalle_pedido`, `pago`, `envio`

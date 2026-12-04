@@ -37,6 +37,19 @@ public class ProductoDTO {
 
     private String nombreCategoria;
     private String urlImagen;
+
+    /**
+     * Imagen del producto codificada en Base64 (data URL o Base64 puro).
+     * Solo se usa en peticiones de creación/edición desde el panel admin.
+     */
+    private String imagenBase64;
+
+    /**
+     * Tipo MIME declarado por el navegador (image/jpeg, image/png, image/webp).
+     * El servidor lo valida y además inspecciona los bytes reales.
+     */
+    private String imagenTipo;
+
     private Boolean estado = true;
 
     public ProductoDTO() {
@@ -136,6 +149,22 @@ public class ProductoDTO {
 
     public void setUrlImagen(String urlImagen) {
         this.urlImagen = urlImagen;
+    }
+
+    public String getImagenBase64() {
+        return imagenBase64;
+    }
+
+    public void setImagenBase64(String imagenBase64) {
+        this.imagenBase64 = imagenBase64;
+    }
+
+    public String getImagenTipo() {
+        return imagenTipo;
+    }
+
+    public void setImagenTipo(String imagenTipo) {
+        this.imagenTipo = imagenTipo;
     }
 
     public Boolean getEstado() {

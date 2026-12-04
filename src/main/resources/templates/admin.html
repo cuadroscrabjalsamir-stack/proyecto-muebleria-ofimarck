@@ -95,6 +95,38 @@
             right: 20px;
             z-index: 1090;
         }
+        /* Zona de carga de imagen de producto */
+        .imagen-dropzone {
+            border: 2px dashed #cbd5e1;
+            background: #f8fafc;
+            border-radius: 0.75rem;
+            padding: 1.25rem;
+            cursor: pointer;
+            transition: border-color .2s, background-color .2s, transform .2s;
+        }
+        .imagen-dropzone:hover,
+        .imagen-dropzone:focus-visible {
+            border-color: var(--ofimarck-primary);
+            background: #eef2ff;
+            outline: none;
+        }
+        .imagen-dropzone.dragover {
+            border-color: #0d6efd;
+            background: #e7f1ff;
+            transform: scale(1.01);
+        }
+        .imagen-preview {
+            max-height: 190px;
+            max-width: 100%;
+            object-fit: contain;
+            border-radius: 0.5rem;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .15);
+        }
+        .btn-loading .spinner-border {
+            width: 1rem;
+            height: 1rem;
+            margin-right: .4rem;
+        }
     </style>
 </head>
 <body>
@@ -587,8 +619,30 @@
                                 <input type="text" id="prod-dimensiones" class="form-control" placeholder="Ej: 210 x 90 x 85 cm">
                             </div>
                             <div class="col-12">
-                                <label class="form-label">URL de Imagen</label>
-                                <input type="text" id="prod-imagen" class="form-control" placeholder="/img/img_sofa.jpg">
+                                <label class="form-label fw-bold">Imagen del producto</label>
+                                <input type="hidden" id="prod-imagen" value="">
+                                <input type="hidden" id="prod-imagen-tipo" value="">
+                                <input type="file" id="prod-imagen-file" class="d-none"
+                                       accept="image/jpeg,image/png,image/webp">
+                                <div id="prod-imagen-dropzone" class="imagen-dropzone text-center"
+                                     role="button" tabindex="0"
+                                     aria-label="Seleccionar imagen del producto">
+                                    <div id="prod-imagen-vacio">
+                                        <i class="bi bi-cloud-arrow-up fs-2 text-primary"></i>
+                                        <p class="mb-1 fw-semibold">Arrastra una imagen aquí</p>
+                                        <small class="text-muted">o haz clic para seleccionarla · JPG, PNG o WEBP · máx. 500 KB</small>
+                                    </div>
+                                    <div id="prod-imagen-preview-wrap" class="d-none position-relative d-inline-block">
+                                        <img id="prod-imagen-preview" class="imagen-preview" alt="Vista previa de la imagen">
+                                        <button type="button" id="prod-imagen-quitar"
+                                                class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1"
+                                                title="Quitar imagen">
+                                            <i class="bi bi-x-lg"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div id="prod-imagen-error" class="text-danger small mt-1 d-none" role="alert"></div>
+                                <div class="form-text">La imagen se guarda en la base de datos y se muestra en la tienda.</div>
                             </div>
                             <div class="col-12">
                                 <label class="form-label">Descripción</label>
@@ -700,6 +754,10 @@
         let modalProductoBS, modalCategoriaBS, modalAjusteBS, modalPedidoBS;
         let chartVentasInstance = null;
         let chartInventarioInstance = null;
+        const MAX_IMAGEN_BYTES = 500 * 1024;
+        const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/webp'];
+        let prodImagenDataUrl = '';
+        let prodImagenTipo = '';
 
         document.addEventListener('DOMContentLoaded', () => {
             modalProductoBS = new bootstrap.Modal(document.getElementById('modalProducto'));
@@ -707,9 +765,108 @@
             modalAjusteBS = new bootstrap.Modal(document.getElementById('modalAjuste'));
             modalPedidoBS = new bootstrap.Modal(document.getElementById('modalPedido'));
 
+            inicializarCargaImagen();
             cargarDashboard();
             cargarCategoriasSelect();
         });
+
+        // ================= IMAGEN DE PRODUCTO (drag & drop) =================
+        function inicializarCargaImagen() {
+            const dropzone = document.getElementById('prod-imagen-dropzone');
+            const input = document.getElementById('prod-imagen-file');
+            if (!dropzone || !input) return;
+
+            dropzone.addEventListener('click', (ev) => {
+                if (ev.target.closest('#prod-imagen-quitar')) return;
+                input.click();
+            });
+            dropzone.addEventListener('keydown', (ev) => {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    ev.preventDefault();
+                    input.click();
+                }
+            });
+            ['dragenter', 'dragover'].forEach((evento) => {
+                dropzone.addEventListener(evento, (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    dropzone.classList.add('dragover');
+                });
+            });
+            ['dragleave', 'drop'].forEach((evento) => {
+                dropzone.addEventListener(evento, (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    dropzone.classList.remove('dragover');
+                });
+            });
+            dropzone.addEventListener('drop', (ev) => {
+                const archivo = ev.dataTransfer && ev.dataTransfer.files
+                    ? ev.dataTransfer.files[0] : null;
+                if (archivo) procesarImagenProducto(archivo);
+            });
+            input.addEventListener('change', () => {
+                if (input.files && input.files[0]) {
+                    procesarImagenProducto(input.files[0]);
+                }
+                input.value = '';
+            });
+            document.getElementById('prod-imagen-quitar')
+                .addEventListener('click', (ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    limpiarImagenProducto();
+                });
+        }
+
+        function procesarImagenProducto(archivo) {
+            const error = document.getElementById('prod-imagen-error');
+            error.classList.add('d-none');
+            if (!TIPOS_IMAGEN.includes(archivo.type)) {
+                mostrarErrorImagen('Formato no permitido. Usa una imagen JPG, PNG o WEBP.');
+                return;
+            }
+            if (archivo.size > MAX_IMAGEN_BYTES) {
+                mostrarErrorImagen('La imagen supera los 500 KB. Elige una más liviana.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = () => {
+                prodImagenDataUrl = reader.result;
+                prodImagenTipo = archivo.type;
+                document.getElementById('prod-imagen').value = prodImagenDataUrl;
+                document.getElementById('prod-imagen-tipo').value = prodImagenTipo;
+                mostrarPreviewImagen(prodImagenDataUrl);
+            };
+            reader.onerror = () => mostrarErrorImagen('No se pudo leer la imagen.');
+            reader.readAsDataURL(archivo);
+        }
+
+        function mostrarPreviewImagen(src) {
+            const preview = document.getElementById('prod-imagen-preview');
+            preview.src = src;
+            document.getElementById('prod-imagen-preview-wrap').classList.remove('d-none');
+            document.getElementById('prod-imagen-preview-wrap').classList.add('d-inline-block');
+            document.getElementById('prod-imagen-vacio').classList.add('d-none');
+        }
+
+        function mostrarErrorImagen(mensaje) {
+            const error = document.getElementById('prod-imagen-error');
+            error.textContent = mensaje;
+            error.classList.remove('d-none');
+        }
+
+        function limpiarImagenProducto() {
+            prodImagenDataUrl = '';
+            prodImagenTipo = '';
+            document.getElementById('prod-imagen').value = '';
+            document.getElementById('prod-imagen-tipo').value = '';
+            document.getElementById('prod-imagen-preview').removeAttribute('src');
+            document.getElementById('prod-imagen-preview-wrap').classList.add('d-none');
+            document.getElementById('prod-imagen-preview-wrap').classList.remove('d-inline-block');
+            document.getElementById('prod-imagen-vacio').classList.remove('d-none');
+            document.getElementById('prod-imagen-error').classList.add('d-none');
+        }
 
         function showToast(message, isError = false) {
             const toastEl = document.getElementById('liveToast');
@@ -904,6 +1061,7 @@
         function abrirModalProducto() {
             document.getElementById('formProducto').reset();
             document.getElementById('prod-id').value = '';
+            limpiarImagenProducto();
             document.getElementById('modalProductoTitle').textContent = 'Registrar Producto';
             modalProductoBS.show();
         }
@@ -920,8 +1078,11 @@
             document.getElementById('prod-stock-minimo').value = p.stockMinimo;
             document.getElementById('prod-material').value = p.material || '';
             document.getElementById('prod-dimensiones').value = p.dimensiones || '';
-            document.getElementById('prod-imagen').value = p.urlImagen || '';
             document.getElementById('prod-descripcion').value = p.descripcion || '';
+            limpiarImagenProducto();
+            if (p.urlImagen) {
+                mostrarPreviewImagen(p.urlImagen);
+            }
             document.getElementById('modalProductoTitle').textContent = 'Editar Producto';
             modalProductoBS.show();
         }
@@ -938,27 +1099,41 @@
                 stockMinimo: parseInt(document.getElementById('prod-stock-minimo').value),
                 material: document.getElementById('prod-material').value.trim(),
                 dimensiones: document.getElementById('prod-dimensiones').value.trim(),
-                urlImagen: document.getElementById('prod-imagen').value.trim(),
+                imagenBase64: prodImagenDataUrl || null,
+                imagenTipo: prodImagenTipo || null,
                 descripcion: document.getElementById('prod-descripcion').value.trim(),
                 estado: true
             };
 
             const method = id ? 'PUT' : 'POST';
             const url = id ? `${API_BASE}/admin/productos/${id}` : `${API_BASE}/admin/productos`;
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            const textoOriginal = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.classList.add('btn-loading');
+            submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>Guardando...';
 
-            const res = await fetch(url, {
-                method: method,
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dto)
-            });
+            try {
+                const res = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(dto)
+                });
 
-            if (res.ok) {
-                modalProductoBS.hide();
-                showToast(id ? 'Producto actualizado correctamente' : 'Producto registrado con éxito');
-                cargarProductos();
-            } else {
-                const err = await res.json();
-                showToast(err.message || 'Error al guardar el producto', true);
+                if (res.ok) {
+                    modalProductoBS.hide();
+                    showToast(id ? 'Producto actualizado correctamente' : 'Producto registrado con éxito');
+                    cargarProductos();
+                } else {
+                    const err = await res.json().catch(() => ({}));
+                    showToast(err.message || 'Error al guardar el producto', true);
+                }
+            } catch (error) {
+                showToast('No se pudo conectar con el servidor', true);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove('btn-loading');
+                submitBtn.innerHTML = textoOriginal;
             }
         }
 
@@ -1485,7 +1660,7 @@
 
         async function cerrarSesion() {
             await fetch(`${API_BASE}/auth/logout`, { method: 'POST' });
-            window.location.href = '/login';
+            window.location.href = '/';
         }
     </script>
 </body>

@@ -2,10 +2,12 @@ package com.ofimarck.service;
 
 import com.ofimarck.domain.Categoria;
 import com.ofimarck.domain.Producto;
+import com.ofimarck.domain.ProductoImagen;
 import com.ofimarck.dto.response.ProductoDTO;
 import com.ofimarck.exception.BadRequestException;
 import com.ofimarck.exception.ResourceNotFoundException;
 import com.ofimarck.repository.CategoriaRepository;
+import com.ofimarck.repository.ProductoImagenRepository;
 import com.ofimarck.repository.ProductoRepository;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -13,7 +15,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -45,12 +51,23 @@ public class ProductoService implements IProductoService {
 
     private static final Logger log = LoggerFactory.getLogger(ProductoService.class);
 
+    /** Tamaño máximo aceptado para una imagen de producto: 500 KB. */
+    private static final int MAX_IMAGEN_BYTES = 500 * 1024;
+
+    /** Tipos MIME de imagen permitidos (SVG se rechaza para evitar XSS). */
+    private static final Set<String> TIPOS_PERMITIDOS =
+            Set.of("image/jpeg", "image/png", "image/webp");
+
     private final ProductoRepository productoRepository;
     private final CategoriaRepository categoriaRepository;
+    private final ProductoImagenRepository productoImagenRepository;
 
-    public ProductoService(ProductoRepository productoRepository, CategoriaRepository categoriaRepository) {
+    public ProductoService(ProductoRepository productoRepository,
+                           CategoriaRepository categoriaRepository,
+                           ProductoImagenRepository productoImagenRepository) {
         this.productoRepository = productoRepository;
         this.categoriaRepository = categoriaRepository;
+        this.productoImagenRepository = productoImagenRepository;
     }
 
     @Override
@@ -119,6 +136,7 @@ public class ProductoService implements IProductoService {
         Producto p = new Producto();
         mapearDtoAEntidad(dto, p, categoria);
         Producto creado = productoRepository.save(p);
+        aplicarImagen(creado, dto);
 
         log.info("producto_creado idProducto={} sku={} nombre={}", creado.getIdProducto(), creado.getSku(), creado.getNombre());
 
@@ -141,10 +159,22 @@ public class ProductoService implements IProductoService {
 
         mapearDtoAEntidad(dto, p, categoria);
         Producto actualizado = productoRepository.save(p);
+        aplicarImagen(actualizado, dto);
 
         log.info("producto_actualizado idProducto={} sku={}", actualizado.getIdProducto(), actualizado.getSku());
 
         return actualizado;
+    }
+
+    /**
+     * Recupera la imagen almacenada de un producto.
+     *
+     * @param idProducto identificador del producto
+     * @return imagen si el producto tiene una cargada
+     */
+    @Transactional(readOnly = true)
+    public Optional<ProductoImagen> obtenerImagen(Integer idProducto) {
+        return productoImagenRepository.findById(idProducto);
     }
 
     @Override
@@ -157,6 +187,113 @@ public class ProductoService implements IProductoService {
         log.info("producto_estado_cambiado idProducto={} estado={}", id, nuevoEstado);
 
         return guardado;
+    }
+
+    /**
+     * Valida, decodifica y persiste la imagen enviada desde el panel admin.
+     * Si no se envía imagen, se conserva la URL existente del producto.
+     */
+    private void aplicarImagen(Producto producto, ProductoDTO dto) {
+        String base64 = dto.getImagenBase64();
+        if (base64 == null || base64.isBlank()) {
+            return;
+        }
+
+        ImagenDecodificada imagen = decodificarImagen(base64, dto.getImagenTipo());
+        productoImagenRepository.save(
+                new ProductoImagen(producto.getIdProducto(), imagen.contenido(), imagen.tipo()));
+        // El parámetro v evita que el navegador muestre una imagen antigua en caché
+        // cuando el administrador reemplaza la imagen del producto.
+        producto.setUrlImagen("/api/productos/" + producto.getIdProducto()
+                + "/imagen?v=" + System.currentTimeMillis());
+        productoRepository.save(producto);
+
+        log.info("producto_imagen_guardada idProducto={} tipo={} bytes={}",
+                producto.getIdProducto(), imagen.tipo(), imagen.contenido().length);
+    }
+
+    /**
+     * Decodifica un data URL o Base64 puro y valida tamaño, tipo MIME y firma
+     * binaria real del archivo.
+     */
+    private ImagenDecodificada decodificarImagen(String base64, String tipoDeclarado) {
+        String valor = base64.trim();
+        String tipoNormalizado = tipoDeclarado != null
+                ? tipoDeclarado.trim().toLowerCase(Locale.ROOT)
+                : null;
+
+        if (valor.startsWith("data:")) {
+            int coma = valor.indexOf(',');
+            if (coma < 0) {
+                throw new BadRequestException("La imagen enviada no es válida");
+            }
+            String cabecera = valor.substring(5, coma);
+            int puntoYcoma = cabecera.indexOf(';');
+            String tipoData = (puntoYcoma >= 0 ? cabecera.substring(0, puntoYcoma) : cabecera)
+                    .trim().toLowerCase(Locale.ROOT);
+            if (tipoNormalizado == null || tipoNormalizado.isBlank()) {
+                tipoNormalizado = tipoData;
+            }
+            valor = valor.substring(coma + 1);
+        }
+
+        if (tipoNormalizado != null && !tipoNormalizado.isBlank()
+                && !TIPOS_PERMITIDOS.contains(tipoNormalizado)) {
+            throw new BadRequestException(
+                    "Formato de imagen no permitido. Use una imagen JPG, PNG o WEBP.");
+        }
+
+        byte[] contenido;
+        try {
+            contenido = Base64.getMimeDecoder().decode(valor);
+        } catch (IllegalArgumentException ex) {
+            log.warn("producto_imagen_base64_invalida");
+            throw new BadRequestException("La imagen enviada no es válida");
+        }
+
+        if (contenido.length == 0) {
+            throw new BadRequestException("La imagen enviada está vacía");
+        }
+        if (contenido.length > MAX_IMAGEN_BYTES) {
+            log.warn("producto_imagen_demasiado_grande bytes={}", contenido.length);
+            throw new BadRequestException("La imagen no puede superar los 500 KB");
+        }
+
+        String tipoReal = detectarTipo(contenido);
+        if (tipoReal == null) {
+            throw new BadRequestException(
+                    "El archivo no es una imagen JPG, PNG o WEBP válida.");
+        }
+
+        return new ImagenDecodificada(contenido, tipoReal);
+    }
+
+    /**
+     * Detecta el tipo real de la imagen a partir de su firma binaria.
+     */
+    private String detectarTipo(byte[] bytes) {
+        if (bytes.length >= 3
+                && (bytes[0] & 0xFF) == 0xFF
+                && (bytes[1] & 0xFF) == 0xD8
+                && (bytes[2] & 0xFF) == 0xFF) {
+            return "image/jpeg";
+        }
+        if (bytes.length >= 8
+                && (bytes[0] & 0xFF) == 0x89
+                && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G'
+                && bytes[4] == 0x0D && bytes[5] == 0x0A
+                && bytes[6] == 0x1A && bytes[7] == 0x0A) {
+            return "image/png";
+        }
+        if (bytes.length >= 12
+                && bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
+                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
+            return "image/webp";
+        }
+        return null;
+    }
+
+    private record ImagenDecodificada(byte[] contenido, String tipo) {
     }
 
     private void mapearDtoAEntidad(ProductoDTO dto, Producto p, Categoria categoria) {

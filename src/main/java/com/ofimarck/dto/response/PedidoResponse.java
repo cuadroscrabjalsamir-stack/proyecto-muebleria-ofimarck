@@ -10,16 +10,19 @@ public class PedidoResponse {
     private BigDecimal total;
     private String estado;
     private OffsetDateTime fechaPedido;
+    private String referencia;
 
     public PedidoResponse() {
     }
 
-    public PedidoResponse(Long idPedido, String codigo, BigDecimal total, String estado, OffsetDateTime fechaPedido) {
+    public PedidoResponse(Long idPedido, String codigo, BigDecimal total, String estado,
+                          OffsetDateTime fechaPedido, String referencia) {
         this.idPedido = idPedido;
         this.codigo = codigo;
         this.total = total;
         this.estado = estado;
         this.fechaPedido = fechaPedido;
+        this.referencia = referencia;
     }
 
     public Long getIdPedido() {
@@ -60,5 +63,13 @@ public class PedidoResponse {
 
     public void setFechaPedido(OffsetDateTime fechaPedido) {
         this.fechaPedido = fechaPedido;
+    }
+
+    public String getReferencia() {
+        return referencia;
+    }
+
+    public void setReferencia(String referencia) {
+        this.referencia = referencia;
     }
 }

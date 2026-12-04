@@ -11,6 +11,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import java.math.BigDecimal;
+
 /**
  * Controlador MVC puro para renderizar la vista del carrito de compras.
  *
@@ -57,6 +59,10 @@ public class CarritoViewController {
         }
 
         model.addAttribute("carrito", carritoDTO);
+        model.addAttribute("totalConEnvio",
+                carritoDTO.getTotal() != null
+                        ? carritoDTO.getTotal().add(BigDecimal.valueOf(15.00))
+                        : BigDecimal.valueOf(15.00));
 
         log.debug("carrito_vista_renderizada items={} totalItems={} total={}",
                 carritoDTO.getItems() != null ? carritoDTO.getItems().size() : 0,

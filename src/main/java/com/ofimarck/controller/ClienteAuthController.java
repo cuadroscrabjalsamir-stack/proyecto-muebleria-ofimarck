@@ -21,7 +21,7 @@ public class ClienteAuthController {
         this.usuarioService = usuarioService;
     }
 
-    @PostMapping("/register")
+    @PostMapping({"/register", "/registro"})
     public ResponseEntity<?> registrar(@Valid @RequestBody RegistroRequest request) {
         if (usuarioService.buscarPorCorreo(request.getCorreo()).isPresent()) {
             return ResponseEntity.status(HttpStatus.CONFLICT)

@@ -13,7 +13,8 @@ public class PedidoMapper {
                 pedido.getCodigo(),
                 pedido.getTotal(),
                 pedido.getEstado(),
-                pedido.getFechaPedido()
+                pedido.getFechaPedido(),
+                pedido.getPago() != null ? pedido.getPago().getReferencia() : null
         );
     }
 }
