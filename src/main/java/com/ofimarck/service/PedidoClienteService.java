@@ -259,6 +259,7 @@ public class PedidoClienteService implements IPedidoClienteService {
         // Validar stock de cada item antes de crear la reserva (bloqueo de fila).
         // La reserva de la última unidad se hace DESPUÉS de insertar los detalles,
         // porque el trigger fn_validar_stock_detalle exige el stock intacto.
+        Set<Integer> reservarUltimaUnidad = new HashSet<>();
         for (CarritoItem item : carrito.getItems()) {
             Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
@@ -269,6 +270,10 @@ public class PedidoClienteService implements IPedidoClienteService {
                 log.warn("stock_insuficiente_reserva productoId={} nombre={} stockDisponible={} cantidadSolicitada={}",
                         producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
                 throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
+            }
+            // Si la compra consume todo el stock, la unidad se reserva.
+            if (producto.getStock() - item.getCantidad() <= 0) {
+                reservarUltimaUnidad.add(item.getIdProducto());
             }
         }
 
