@@ -15,6 +15,16 @@ public class PedidoDetalleDTO {
     private String estado;
     private String observaciones;
 
+    /** Datos de reserva con adelanto (tipoPago = ADELANTO). */
+    private String tipoPago;
+    private BigDecimal montoAdelanto;
+    private BigDecimal saldoPendiente;
+    private String estadoReserva;
+    private OffsetDateTime fechaExpiracionReserva;
+
+    /** Snapshot JSON de la dirección o de los datos de recojo en tienda. */
+    private String direccionSnapshot;
+
     private DireccionDTO direccion;
     private PagoDTO pago;
     private EnvioDTO envio;
@@ -39,6 +49,18 @@ public class PedidoDetalleDTO {
     public void setEstado(String estado) { this.estado = estado; }
     public String getObservaciones() { return observaciones; }
     public void setObservaciones(String observaciones) { this.observaciones = observaciones; }
+    public String getTipoPago() { return tipoPago; }
+    public void setTipoPago(String tipoPago) { this.tipoPago = tipoPago; }
+    public BigDecimal getMontoAdelanto() { return montoAdelanto; }
+    public void setMontoAdelanto(BigDecimal montoAdelanto) { this.montoAdelanto = montoAdelanto; }
+    public BigDecimal getSaldoPendiente() { return saldoPendiente; }
+    public void setSaldoPendiente(BigDecimal saldoPendiente) { this.saldoPendiente = saldoPendiente; }
+    public String getEstadoReserva() { return estadoReserva; }
+    public void setEstadoReserva(String estadoReserva) { this.estadoReserva = estadoReserva; }
+    public OffsetDateTime getFechaExpiracionReserva() { return fechaExpiracionReserva; }
+    public void setFechaExpiracionReserva(OffsetDateTime fechaExpiracionReserva) { this.fechaExpiracionReserva = fechaExpiracionReserva; }
+    public String getDireccionSnapshot() { return direccionSnapshot; }
+    public void setDireccionSnapshot(String direccionSnapshot) { this.direccionSnapshot = direccionSnapshot; }
     public DireccionDTO getDireccion() { return direccion; }
     public void setDireccion(DireccionDTO direccion) { this.direccion = direccion; }
     public PagoDTO getPago() { return pago; }

@@ -195,7 +195,8 @@ public class PedidoService implements IPedidoService {
 
         // Validar que el nuevo estado sea un valor permitido
         Preconditions.checkArgument(
-                "PENDIENTE".equals(nuevoEstado) || "PAGADO".equals(nuevoEstado) ||
+                "PENDIENTE".equals(nuevoEstado) || "RESERVADO".equals(nuevoEstado) ||
+                "PAGADO".equals(nuevoEstado) ||
                 "EN_PREPARACION".equals(nuevoEstado) || "EN_TRANSITO".equals(nuevoEstado) ||
                 "ENTREGADO".equals(nuevoEstado) || "CANCELADO".equals(nuevoEstado) ||
                 "RECHAZADO".equals(nuevoEstado),
@@ -286,6 +287,17 @@ public class PedidoService implements IPedidoService {
         Preconditions.checkArgument("APROBADO".equals(nuevoEstado) || "RECHAZADO".equals(nuevoEstado),
                 "Estado de pago no válido: " + nuevoEstado);
 
+        boolean esReserva = "ADELANTO".equalsIgnoreCase(pedido.getTipoPago())
+                || "RESERVADO".equalsIgnoreCase(pedido.getEstado());
+
+        // Una reserva vencida o anulada ya no puede recibir la validación del adelanto.
+        if (esReserva && "APROBADO".equals(nuevoEstado)
+                && !"ACTIVA".equalsIgnoreCase(pedido.getEstadoReserva())) {
+            throw new BadRequestException("La reserva ya no está activa; no se puede aprobar el adelanto");
+        }
+
+        String estadoAnterior = pedido.getEstado();
+
         pago.setEstado(nuevoEstado);
         if (dto.getReferencia() != null && !dto.getReferencia().isBlank()) {
             pago.setReferencia(dto.getReferencia());
@@ -293,10 +305,22 @@ public class PedidoService implements IPedidoService {
 
         if ("APROBADO".equals(nuevoEstado)) {
             pago.setFechaPago(OffsetDateTime.now());
-            pedido.setEstado("PAGADO");
+            if (esReserva) {
+                // El adelanto se valida, pero el pedido sigue en RESERVADO:
+                // el saldo se cobra al recoger el producto en tienda.
+                pedido.setEstado("RESERVADO");
+                pedido.setEstadoReserva("ACTIVA");
+            } else {
+                pedido.setEstado("PAGADO");
+            }
             pedidoRepository.save(pedido);
         } else if ("RECHAZADO".equals(nuevoEstado)) {
-            pedido.setEstado("RECHAZADO");
+            if (esReserva) {
+                pedido.setEstado("CANCELADO");
+                pedido.setEstadoReserva("CANCELADA");
+            } else {
+                pedido.setEstado("RECHAZADO");
+            }
             pedidoRepository.save(pedido);
         }
 
@@ -305,7 +329,7 @@ public class PedidoService implements IPedidoService {
         // Historial de auditoría
         HistorialEstadoPedido h = new HistorialEstadoPedido();
         h.setPedido(pedido);
-        h.setEstadoAnterior(pedido.getEstado());
+        h.setEstadoAnterior(estadoAnterior);
         h.setEstadoNuevo(pedido.getEstado());
         h.setComentario("Validación de pago: " + nuevoEstado
                 + (dto.getComentario() != null ? " - " + dto.getComentario() : ""));

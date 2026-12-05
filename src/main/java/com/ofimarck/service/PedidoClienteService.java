@@ -297,12 +297,13 @@ public class PedidoClienteService implements IPedidoClienteService {
         // Referencia generada por el servidor para el pago del adelanto
         String referencia = obtenerReferenciaSesion(session);
 
-        // Crear pago del adelanto: estado APROBADO para activar el descuento de stock
-        // mediante el trigger fn_confirmar_pago. El monto es solo el 10%.
+        // El adelanto queda PENDIENTE hasta que el administrador valide el pago,
+        // sin importar el método elegido por el cliente. Al aprobarse, el trigger
+        // fn_confirmar_pago descuenta el stock; el pedido permanece en RESERVADO.
         Pago pago = new Pago();
         pago.setPedido(pedidoGuardado);
         pago.setMetodo(request.getMetodoPago() != null ? request.getMetodoPago() : "TARJETA");
-        pago.setEstado("APROBADO"); // El adelanto ya fue pagado por la plataforma
+        pago.setEstado("PENDIENTE");
         pago.setMonto(montoAdelanto);
         pago.setReferencia(referencia);
         pedidoGuardado.setPago(pago);
@@ -353,18 +354,30 @@ public class PedidoClienteService implements IPedidoClienteService {
         log.info("expiracion_reservas cantidad={} ahora={}", reservasVencidas.size(), ahora);
 
         for (Pedido pedido : reservasVencidas) {
-            // Restaurar stock de cada producto del detalle
-            for (DetallePedido detalle : pedido.getDetalles()) {
-                Producto producto = detalle.getProducto();
-                Integer stockNuevo = producto.getStock() + detalle.getCantidad();
-                producto.setStock(stockNuevo);
-                productoRepository.save(producto);
+            // Solo se restaura el stock si el adelanto fue aprobado, porque el
+            // trigger fn_confirmar_pago es quien lo descuenta al validar el pago.
+            boolean stockDescontado = pedido.getPago() != null
+                    && "APROBADO".equalsIgnoreCase(pedido.getPago().getEstado());
 
-                // Registrar movimiento de inventario (restauración por expiración)
-                // Nota: se reutiliza el usuario del pedido para la auditoría
-                log.info("stock_restaurado_expiracion productoId={} nombre={} cantidadRestaurada={} stockNuevo={} pedido={}",
-                        producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
-                        stockNuevo, pedido.getIdPedido());
+            if (stockDescontado) {
+                // Restaurar stock de cada producto del detalle
+                for (DetallePedido detalle : pedido.getDetalles()) {
+                    Producto producto = detalle.getProducto();
+                    Integer stockNuevo = producto.getStock() + detalle.getCantidad();
+                    producto.setStock(stockNuevo);
+                    productoRepository.save(producto);
+
+                    // Registrar movimiento de inventario (restauración por expiración)
+                    // Nota: se reutiliza el usuario del pedido para la auditoría
+                    log.info("stock_restaurado_expiracion productoId={} nombre={} cantidadRestaurada={} stockNuevo={} pedido={}",
+                            producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
+                            stockNuevo, pedido.getIdPedido());
+                }
+            } else if (pedido.getPago() != null
+                    && "PENDIENTE".equalsIgnoreCase(pedido.getPago().getEstado())) {
+                // El adelanto nunca fue validado: se anula para que no pueda
+                // aprobarse después de vencida la reserva.
+                pedido.getPago().setEstado("RECHAZADO");
             }
 
             // Marcar la reserva como expirada
@@ -372,9 +385,9 @@ public class PedidoClienteService implements IPedidoClienteService {
             pedido.setEstado("CANCELADO");
             pedidoRepository.save(pedido);
 
-            log.info("reserva_expirada idPedido={} codigo={} idUsuario={} adelantoRetenido={}",
+            log.info("reserva_expirada idPedido={} codigo={} idUsuario={} adelantoRetenido={} stockDescontado={}",
                     pedido.getIdPedido(), pedido.getCodigo(), pedido.getUsuario().getIdUsuario(),
-                    pedido.getMontoAdelanto());
+                    pedido.getMontoAdelanto(), stockDescontado);
         }
     }
 
@@ -432,6 +445,12 @@ public class PedidoClienteService implements IPedidoClienteService {
         dto.setTotal(pedido.getTotal());
         dto.setEstado(pedido.getEstado());
         dto.setObservaciones(pedido.getObservaciones());
+        dto.setTipoPago(pedido.getTipoPago());
+        dto.setMontoAdelanto(pedido.getMontoAdelanto());
+        dto.setSaldoPendiente(pedido.getSaldoPendiente());
+        dto.setEstadoReserva(pedido.getEstadoReserva());
+        dto.setFechaExpiracionReserva(pedido.getFechaExpiracionReserva());
+        dto.setDireccionSnapshot(pedido.getDireccionSnapshot());
 
         if (pedido.getDireccionEnvio() != null) {
             PedidoDetalleDTO.DireccionDTO dir = new PedidoDetalleDTO.DireccionDTO();

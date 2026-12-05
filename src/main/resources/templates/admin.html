@@ -427,6 +427,7 @@
                         <select id="filtro-pedido-estado" class="form-select" onchange="cargarPedidos()">
                             <option value="">Todos los Estados</option>
                             <option value="PENDIENTE">PENDIENTE</option>
+                            <option value="RESERVADO">RESERVADO</option>
                             <option value="PAGADO">PAGADO</option>
                             <option value="EN_PREPARACION">EN PREPARACIÓN</option>
                             <option value="EN_TRANSITO">EN TRÁNSITO</option>
@@ -459,7 +460,7 @@
         <!-- ================= SECCIÓN 6: VALIDACIÓN DE PAGOS ================= -->
         <section id="sec-pagos" style="display: none;">
             <div class="card p-3">
-                <h5 class="fw-bold mb-3"><i class="bi bi-wallet2 text-success"></i> Pagos por Validación de Transferencia Bancaria</h5>
+                <h5 class="fw-bold mb-3"><i class="bi bi-wallet2 text-success"></i> Pagos pendientes de validación</h5>
                 <div class="table-responsive">
                     <table class="table table-hover align-middle" id="table-pagos-validacion">
                         <thead class="table-light">
@@ -468,8 +469,9 @@
                                 <th>Código</th>
                                 <th>Cliente</th>
                                 <th>Método</th>
+                                <th>Concepto</th>
                                 <th>Monto (S/)</th>
-                                <th>Referencia Bancaria</th>
+                                <th>Referencia de pago</th>
                                 <th>Estado Pago</th>
                                 <th class="text-end">Acción de Validación</th>
                             </tr>
@@ -1310,7 +1312,7 @@
                     <td>${p.usuario.nombres} ${p.usuario.apellidos}</td>
                     <td>${new Date(p.fechaPedido).toLocaleDateString('es-PE')}</td>
                     <td class="fw-bold text-success">S/ ${p.total.toFixed(2)}</td>
-                    <td><span class="badge ${badgePedido}">${p.estado}</span></td>
+                    <td><span class="badge ${badgePedido}">${p.estado}</span>${p.tipoPago === 'ADELANTO' ? ' <span class="badge bg-primary">Reserva</span>' : ''}</td>
                     <td><span class="badge ${badgePago}">${p.pago ? p.pago.estado : 'N/A'}</span></td>
                     <td><span class="badge ${badgeEnvio}">${p.envio ? p.envio.estado : 'N/A'}</span></td>
                     <td class="text-end">
@@ -1327,6 +1329,7 @@
             switch(estado) {
                 case 'PAGADO': return 'bg-success';
                 case 'PENDIENTE': return 'bg-warning text-dark';
+                case 'RESERVADO': return 'bg-info text-dark';
                 case 'EN_PREPARACION': return 'bg-primary';
                 case 'EN_TRANSITO': return 'bg-info text-dark';
                 case 'ENTREGADO': return 'bg-success';
@@ -1388,9 +1391,10 @@
                         <p class="m-0"><strong>Teléfono:</strong> ${p.usuario.telefono || '-'}</p>
                         <p class="m-0"><strong>Fecha:</strong> ${new Date(p.fechaPedido).toLocaleString('es-PE')}</p>
                         <p class="m-0"><strong>Observaciones:</strong> ${p.observaciones || 'Ninguna'}</p>
+                        <p class="m-0"><strong>Pago:</strong> ${p.pago ? p.pago.metodo + ' · ' + p.pago.estado + (p.pago.referencia ? ' · ' + p.pago.referencia : '') : 'Sin pago registrado'}</p>
                     </div>
                     <div class="col-md-6">
-                        <h6 class="fw-bold border-bottom pb-1">Dirección de Despacho</h6>
+                        <h6 class="fw-bold border-bottom pb-1">${p.tipoPago === 'ADELANTO' ? 'Punto de Recojo' : 'Dirección de Despacho'}</h6>
                         <p class="m-0"><strong>Destinatario:</strong> ${snapshotObj.destinatario || p.usuario.nombres}</p>
                         <p class="m-0"><strong>Dirección:</strong> ${snapshotObj.direccion || '-'}</p>
                         <p class="m-0"><strong>Contacto:</strong> ${snapshotObj.telefono || '-'}</p>
@@ -1409,21 +1413,38 @@
                             </tfoot>
                         </table>
                     </div>
+                    ${p.tipoPago === 'ADELANTO' ? `
+                    <div class="col-12">
+                        <div class="card p-3 border-info">
+                            <h6 class="fw-bold text-info mb-2"><i class="bi bi-calendar-check"></i> Datos de la Reserva</h6>
+                            <div class="row g-2">
+                                <div class="col-md-3"><small class="text-muted d-block">Adelanto (10%)</small><strong>S/ ${Number(p.montoAdelanto || 0).toFixed(2)}</strong></div>
+                                <div class="col-md-3"><small class="text-muted d-block">Saldo pendiente</small><strong>S/ ${Number(p.saldoPendiente || 0).toFixed(2)}</strong></div>
+                                <div class="col-md-3"><small class="text-muted d-block">Expiración</small><strong>${p.fechaExpiracionReserva ? new Date(p.fechaExpiracionReserva).toLocaleString('es-PE') : '-'}</strong></div>
+                                <div class="col-md-3"><small class="text-muted d-block">Estado reserva</small><span class="badge ${p.estadoReserva === 'ACTIVA' ? 'bg-success' : p.estadoReserva === 'COMPLETADA' ? 'bg-primary' : 'bg-danger'}">${p.estadoReserva || '-'}</span></div>
+                            </div>
+                            <p class="small text-muted mb-0 mt-2">La validación del adelanto no cambia el estado del pedido: permanece RESERVADO hasta que el cliente recoja y pague el saldo en tienda.</p>
+                        </div>
+                    </div>` : ''}
                     <div class="col-md-6">
                         <div class="card p-3 bg-light">
                             <h6 class="fw-bold mb-2">Estado del Pedido</h6>
                             <div class="input-group mb-2">
                                 <select id="update-pedido-estado" class="form-select">
                                     <option value="PENDIENTE" ${p.estado === 'PENDIENTE' ? 'selected' : ''}>PENDIENTE</option>
+                                    <option value="RESERVADO" ${p.estado === 'RESERVADO' ? 'selected' : ''}>RESERVADO</option>
+                                    <option value="PAGADO" ${p.estado === 'PAGADO' ? 'selected' : ''}>PAGADO</option>
                                     <option value="EN_PREPARACION" ${p.estado === 'EN_PREPARACION' ? 'selected' : ''}>EN PREPARACIÓN</option>
                                     <option value="EN_TRANSITO" ${p.estado === 'EN_TRANSITO' ? 'selected' : ''}>EN TRÁNSITO</option>
                                     <option value="ENTREGADO" ${p.estado === 'ENTREGADO' ? 'selected' : ''}>ENTREGADO</option>
                                     <option value="CANCELADO" ${p.estado === 'CANCELADO' ? 'selected' : ''}>CANCELADO</option>
+                                    <option value="RECHAZADO" ${p.estado === 'RECHAZADO' ? 'selected' : ''}>RECHAZADO</option>
                                 </select>
                             </div>
                             <input type="text" id="update-pedido-comentario" class="form-control form-control-sm mb-2" placeholder="Comentario o motivo de cambio">
                         </div>
                     </div>
+                    ${p.tipoPago === 'ADELANTO' ? '' : `
                     <div class="col-md-6">
                         <div class="card p-3 bg-light">
                             <h6 class="fw-bold mb-2">Estado del Envío</h6>
@@ -1443,11 +1464,11 @@
                                 <input type="text" id="update-envio-tracking" class="form-control form-control-sm" value="${p.envio ? (p.envio.tracking || '') : ''}" placeholder="Ej: TRK-9812">
                             </div>
                         </div>
-                    </div>
+                    </div>`}
                     <div class="col-12">
                         <div class="d-grid gap-2">
                             <button class="btn btn-primary w-auto" onclick="guardarEstadoYEnvio(${p.idPedido})">
-                                <i class="bi bi-save"></i> Actualizar Estado y Envío
+                                <i class="bi bi-save"></i> ${p.tipoPago === 'ADELANTO' ? 'Actualizar Estado' : 'Actualizar Estado y Envío'}
                             </button>
                         </div>
                     </div>
@@ -1470,9 +1491,7 @@
     async function guardarEstadoYEnvio(id) {
             const nuevoEstadoPedido = document.getElementById('update-pedido-estado').value;
             const comentario = document.getElementById('update-pedido-comentario').value.trim();
-            const nuevoEstadoEnvio = document.getElementById('update-envio-estado').value;
-            const transportista = document.getElementById('update-envio-transportista').value.trim();
-            const tracking = document.getElementById('update-envio-tracking').value.trim();
+            const envioSelect = document.getElementById('update-envio-estado');
 
             try {
                 // Actualizar estado del pedido
@@ -1488,25 +1507,31 @@
                     return;
                 }
 
-                // Actualizar estado del envío
-                const dtoEnvio = {
-                    transportista: transportista,
-                    tracking: tracking,
-                    estado: nuevoEstadoEnvio
-                };
-                const resEnvio = await fetch(`${API_BASE}/admin/pedidos/${id}/envio`, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(dtoEnvio)
-                });
+                // Las reservas se recogen en tienda: no tienen envío que actualizar.
+                if (envioSelect) {
+                    const nuevoEstadoEnvio = envioSelect.value;
+                    const transportista = document.getElementById('update-envio-transportista').value.trim();
+                    const tracking = document.getElementById('update-envio-tracking').value.trim();
 
-                if (!resEnvio.ok) {
-                    const err = await resEnvio.json();
-                    showToast(err.message || 'Error al actualizar envío', true);
-                    return;
+                    const dtoEnvio = {
+                        transportista: transportista,
+                        tracking: tracking,
+                        estado: nuevoEstadoEnvio
+                    };
+                    const resEnvio = await fetch(`${API_BASE}/admin/pedidos/${id}/envio`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(dtoEnvio)
+                    });
+
+                    if (!resEnvio.ok) {
+                        const err = await resEnvio.json();
+                        showToast(err.message || 'Error al actualizar envío', true);
+                        return;
+                    }
                 }
 
-                showToast('Estado del pedido y envío actualizados con éxito');
+                showToast(envioSelect ? 'Estado del pedido y envío actualizados con éxito' : 'Estado del pedido actualizado con éxito');
                 verDetallePedido(id);
                 cargarPedidos();
             } catch (e) {
@@ -1524,17 +1549,19 @@
 
             const pagosPendientes = pedidos.filter(p => p.pago && p.pago.estado === 'PENDIENTE');
             if (pagosPendientes.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-success py-3"><i class="bi bi-check-circle"></i> No hay transferencias bancarias pendientes de validación.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="9" class="text-center text-success py-3"><i class="bi bi-check-circle"></i> No hay pagos pendientes de validación.</td></tr>';
                 return;
             }
 
             pagosPendientes.forEach(p => {
                 const tr = document.createElement('tr');
+                const esReserva = p.tipoPago === 'ADELANTO';
                 tr.innerHTML = `
                     <td>${p.idPedido}</td>
                     <td class="fw-bold">${p.codigo}</td>
                     <td>${p.usuario.nombres} ${p.usuario.apellidos}</td>
                     <td><span class="badge bg-secondary">${p.pago.metodo}</span></td>
+                    <td>${esReserva ? '<span class="badge bg-info text-dark">Adelanto 10%</span>' : '<span class="badge bg-primary">Pago total</span>'}</td>
                     <td class="fw-bold text-success">S/ ${p.pago.monto.toFixed(2)}</td>
                     <td><code>${p.pago.referencia || 'Sin referencia'}</code></td>
                     <td><span class="badge bg-warning text-dark">PENDIENTE</span></td>

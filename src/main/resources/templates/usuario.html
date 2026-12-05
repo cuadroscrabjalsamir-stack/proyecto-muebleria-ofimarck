@@ -253,6 +253,16 @@
             new bootstrap.Toast(el).show();
         }
 
+        function formatearFecha(valor) {
+            if (!valor) return '-';
+            const fecha = new Date(valor);
+            if (Number.isNaN(fecha.getTime())) return String(valor);
+            return fecha.toLocaleString('es-PE', {
+                day: '2-digit', month: '2-digit', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', hour12: false
+            });
+        }
+
         function showSection(id){
             document.querySelectorAll('main > section').forEach(s => s.style.display = 'none');
             document.getElementById(id).style.display = 'block';
@@ -290,9 +300,11 @@
                     const tr = document.createElement('tr');
                     tr.innerHTML = `
                         <td class="fw-bold">${p.codigo || p.codigoPedido || p.idPedido}</td>
-                        <td>${p.fechaPedido || '-'}</td>
+                        <td>${formatearFecha(p.fechaPedido)}</td>
                         <td>S/ ${Number(p.total || 0).toFixed(2)}</td>
-                        <td><span class="badge rounded-pill bg-info">${p.estado || 'Pendiente'}</span></td>
+                        <td>
+                            <span class="badge rounded-pill bg-info">${p.estado || 'Pendiente'}</span>
+                        </td>
                         <td class="text-end"><button class="btn btn-sm btn-outline-primary" onclick="verDetallePedido(${p.idPedido})">Ver detalle</button></td>
                     `;
                     tbody.appendChild(tr);
@@ -400,14 +412,22 @@
                 const direccion = p.direccion || {};
                 const pago = p.pago || {};
                 const envio = p.envio || {};
+                const esReserva = p.tipoPago === 'ADELANTO';
+                let snapshot = {};
+                try {
+                    snapshot = p.direccionSnapshot ? JSON.parse(p.direccionSnapshot) : {};
+                } catch (e) {
+                    snapshot = {};
+                }
 
                 const contenido = `
                     <div class="row g-3 mb-4">
                         <div class="col-md-6">
                             <h6 class="fw-bold border-bottom pb-2">Información del Pedido</h6>
                             <p class="m-0"><strong>Código:</strong> ${p.codigo || '-'}</p>
-                            <p class="m-0"><strong>Fecha:</strong> ${p.fechaPedido || '-'}</p>
+                            <p class="m-0"><strong>Fecha:</strong> ${formatearFecha(p.fechaPedido)}</p>
                             <p class="m-0"><strong>Estado:</strong> <span class="badge bg-info">${p.estado || 'Pendiente'}</span></p>
+                            <p class="m-0"><strong>Tipo de compra:</strong> ${esReserva ? '<span class="badge bg-info text-dark">Reserva con adelanto (10%)</span>' : '<span class="badge bg-secondary">Pago total</span>'}</p>
                             <p class="m-0"><strong>Observaciones:</strong> ${p.observaciones || 'Ninguna'}</p>
                         </div>
                         <div class="col-md-6">
@@ -433,27 +453,66 @@
                         </div>
                     </div>
 
+                    ${esReserva ? `
+                    <div class="card border-info mb-4">
+                        <div class="card-body">
+                            <h6 class="fw-bold text-info mb-3"><i class="bi bi-calendar-check me-1"></i> Datos de la reserva</h6>
+                            <div class="row g-3">
+                                <div class="col-6 col-md-3">
+                                    <div class="text-muted small">Adelanto (10%)</div>
+                                    <div class="fw-bold text-info">S/ ${Number(p.montoAdelanto || pago.monto || 0).toFixed(2)}</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="text-muted small">Saldo en tienda</div>
+                                    <div class="fw-bold text-success">S/ ${Number(p.saldoPendiente || 0).toFixed(2)}</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="text-muted small">Expiración</div>
+                                    <div class="fw-bold">${formatearFecha(p.fechaExpiracionReserva)}</div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="text-muted small">Estado de la reserva</div>
+                                    <span class="badge ${p.estadoReserva === 'ACTIVA' ? 'bg-success' : p.estadoReserva === 'COMPLETADA' ? 'bg-primary' : 'bg-danger'}">${p.estadoReserva || 'ACTIVA'}</span>
+                                </div>
+                            </div>
+                            <p class="small text-muted mb-0 mt-3">Presenta tu código de pedido y la referencia de pago al recoger el producto. Si no recoges antes de la fecha indicada, la reserva expira y el adelanto no es reembolsable.</p>
+                        </div>
+                    </div>` : ''}
+
                     <div class="row g-3">
                         <div class="col-md-6">
-                            <h6 class="fw-bold border-bottom pb-2">Dirección de Envío</h6>
-                            <p class="m-0"><strong>Destinatario:</strong> ${direccion.destinatario || '-'}</p>
-                            <p class="m-0"><strong>Dirección:</strong> ${direccion.lineaDireccion || '-'}</p>
-                            <p class="m-0"><strong>Distrito:</strong> ${direccion.distrito || '-'}</p>
-                            <p class="m-0"><strong>Teléfono:</strong> ${direccion.telefono || '-'}</p>
-                            ${direccion.referencia ? '<p class="m-0"><strong>Referencia:</strong> ' + direccion.referencia + '</p>' : ''}
+                            <h6 class="fw-bold border-bottom pb-2">${esReserva ? 'Recojo en tienda' : 'Dirección de Envío'}</h6>
+                            ${esReserva ? `
+                                <p class="m-0"><strong>Modalidad:</strong> Recoger en tienda</p>
+                                <p class="m-0"><strong>Punto de recojo:</strong> ${snapshot.direccion || 'Tienda física Ofimarck'}</p>
+                                <p class="m-0"><strong>Indicación:</strong> ${snapshot.referencia || 'Presenta tu código de pedido'}</p>
+                            ` : `
+                                <p class="m-0"><strong>Destinatario:</strong> ${direccion.destinatario || '-'}</p>
+                                <p class="m-0"><strong>Dirección:</strong> ${direccion.lineaDireccion || '-'}</p>
+                                <p class="m-0"><strong>Distrito:</strong> ${direccion.distrito || '-'}</p>
+                                <p class="m-0"><strong>Teléfono:</strong> ${direccion.telefono || '-'}</p>
+                                ${direccion.referencia ? '<p class="m-0"><strong>Referencia:</strong> ' + direccion.referencia + '</p>' : ''}
+                            `}
                         </div>
                         <div class="col-md-6">
                             <h6 class="fw-bold border-bottom pb-2">Pago</h6>
                             <p class="m-0"><strong>Método:</strong> ${pago.metodo || '-'}</p>
                             <p class="m-0"><strong>Estado:</strong> <span class="badge ${pago.estado === 'APROBADO' ? 'bg-success' : pago.estado === 'PENDIENTE' ? 'bg-warning text-dark' : 'bg-danger'}">${pago.estado || '-'}</span></p>
-                            <p class="m-0"><strong>Monto:</strong> S/ ${Number(pago.monto || 0).toFixed(2)}</p>
+                            <p class="m-0"><strong>${esReserva ? 'Adelanto' : 'Monto'}:</strong> S/ ${Number(pago.monto || 0).toFixed(2)}</p>
+                            ${esReserva ? `<p class="m-0"><strong>Saldo en tienda:</strong> S/ ${Number(p.saldoPendiente || 0).toFixed(2)}</p>` : ''}
                             <p class="m-0"><strong>Referencia:</strong> ${pago.referencia || '-'}</p>
+                            ${pago.estado === 'PENDIENTE' ? '<p class="small text-muted mb-0 mt-1">El pago será validado por el administrador.</p>' : ''}
                         </div>
                         <div class="col-md-6">
                             <h6 class="fw-bold border-bottom pb-2">Logística</h6>
-                            <p class="m-0"><strong>Transportista:</strong> ${envio.transportista || '-'}</p>
-                            <p class="m-0"><strong>Tracking:</strong> ${envio.tracking || '-'}</p>
-                            <p class="m-0"><strong>Estado envío:</strong> <span class="badge bg-info">${envio.estado || '-'}</span></p>
+                            ${esReserva ? `
+                                <p class="m-0"><strong>Entrega:</strong> Recojo en tienda</p>
+                                <p class="m-0"><strong>Envío:</strong> No aplica</p>
+                            ` : `
+                                <p class="m-0"><strong>Transportista:</strong> ${envio.transportista || '-'}</p>
+                                <p class="m-0"><strong>Tracking:</strong> ${envio.tracking || '-'}</p>
+                                <p class="m-0"><strong>Estado envío:</strong> <span class="badge bg-info">${envio.estado || '-'}</span></p>
+                            `}
                         </div>
                     </div>
                 `;

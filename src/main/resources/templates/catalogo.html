@@ -365,6 +365,7 @@
             margin-top: 1rem;
         }
         .cart-summary .row-line { display: flex; justify-content: space-between; margin-bottom: .45rem; color: #475569; }
+        .order-summary .row-line { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .45rem; color: #475569; }
         .order-summary {
             background: #f8fafc;
             border: 1px solid #e6edf7;
@@ -1081,8 +1082,8 @@
         <div class="modal-content text-center">
             <div class="modal-body p-4 p-md-5">
                 <div class="success-icon mx-auto mb-3"><i class="bi bi-check-lg"></i></div>
-                <h4 class="fw-bold">¡Pedido registrado!</h4>
-                <p class="text-muted">Gracias por tu compra. Guarda estos datos para el seguimiento.</p>
+                <h4 class="fw-bold" id="exito-titulo">¡Pedido registrado!</h4>
+                <p class="text-muted" id="exito-subtitulo">Gracias por tu compra. El pago será validado por el administrador.</p>
                 <div class="bg-light rounded-3 p-3 text-start small mb-3">
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Código de pedido</span><strong id="exito-codigo">-</strong></div>
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Referencia de pago</span><strong id="exito-referencia" class="font-monospace">-</strong></div>
@@ -1092,7 +1093,7 @@
                         <div class="d-flex justify-content-between mb-2"><span class="text-muted text-info">Adelanto (10%)</span><strong id="exito-adelanto">S/ 0.00</strong></div>
                         <div class="d-flex justify-content-between mb-2"><span class="text-muted text-success">Saldo en tienda</span><strong id="exito-saldo">S/ 0.00</strong></div>
                         <div class="d-flex justify-content-between"><span class="text-muted">Expiración de reserva</span><strong id="exito-expiracion">-</strong></div>
-                        <p class="text-muted small mt-2 mb-0">Tienes hasta la fecha indicada para recoger en tienda y pagar el saldo. Si no recoges a tiempo, la reserva expira y el producto vuelve a la venta.</p>
+                        <p class="text-muted small mt-2 mb-0">El adelanto queda pendiente de validación por el administrador. Tienes hasta la fecha indicada para recoger en tienda y pagar el saldo; si no recoges a tiempo, la reserva expira y el adelanto no es reembolsable.</p>
                     </div>
                 </div>
                 <div class="d-grid gap-2">
@@ -1238,6 +1239,16 @@
     // ================= UTILIDADES =================
     function money(valor) {
         return 'S/ ' + Number(valor || 0).toFixed(2);
+    }
+
+    function formatearFecha(valor) {
+        if (!valor) return '-';
+        const fecha = new Date(valor);
+        if (Number.isNaN(fecha.getTime())) return String(valor);
+        return fecha.toLocaleString('es-PE', {
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit', hour12: false
+        });
     }
 
     function escapeHtml(valor) {
@@ -1641,6 +1652,9 @@
 
         // En reserva no se requiere dirección de envío (recogida en tienda)
         wrapDireccion.classList.toggle('d-none', esReserva);
+        // El formulario de "Nueva dirección" permanece oculto; solo se abre al hacer clic en "Nueva dirección"
+        const formDireccion = document.getElementById('form-direccion-wrap');
+        if (formDireccion) formDireccion.classList.add('d-none');
         if (selectDireccion) selectDireccion.required = !esReserva;
         if (esReserva) selectDireccion.value = '';
 
@@ -1681,7 +1695,6 @@
             const direcciones = await res.json();
             if (!direcciones.length) {
                 select.innerHTML = '<option value="">No tienes direcciones registradas</option>';
-                toggleFormDireccion(true);
                 return;
             }
             select.innerHTML = direcciones.map(d => {
@@ -1790,6 +1803,10 @@
                 throw new Error(err.message || 'No se pudo registrar el pedido');
             }
             const data = await res.json();
+            document.getElementById('exito-titulo').textContent = esReserva ? '¡Reserva registrada!' : '¡Pedido registrado!';
+            document.getElementById('exito-subtitulo').textContent = esReserva
+                ? 'Tu reserva quedó registrada. El adelanto será validado por el administrador.'
+                : 'Gracias por tu compra. El pago será validado por el administrador.';
             document.getElementById('exito-codigo').textContent = data.codigo || ('#' + data.idPedido);
             document.getElementById('exito-referencia').textContent = data.referencia || referenciaActual || '-';
             document.getElementById('exito-total').textContent = money(data.total);
@@ -1806,7 +1823,7 @@
                 if (esReserva) {
                     lblAdelanto.textContent = money(data.montoAdelanto || 0);
                     lblSaldo.textContent = money(data.saldoPendiente || 0);
-                    lblExpiracion.textContent = data.fechaExpiracionReserva || '-';
+                    lblExpiracion.textContent = formatearFecha(data.fechaExpiracionReserva);
                     wrapReserva.classList.remove('d-none');
                 } else {
                     wrapReserva.classList.add('d-none');
