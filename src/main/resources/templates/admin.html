@@ -1312,7 +1312,7 @@
                     <td>${p.usuario.nombres} ${p.usuario.apellidos}</td>
                     <td>${new Date(p.fechaPedido).toLocaleDateString('es-PE')}</td>
                     <td class="fw-bold text-success">S/ ${p.total.toFixed(2)}</td>
-                    <td><span class="badge ${badgePedido}">${p.estado}</span>${p.tipoPago === 'ADELANTO' ? ' <span class="badge bg-primary">Reserva</span>' : ''}</td>
+                    <td><span class="badge ${badgePedido}">${p.estado}</span></td>
                     <td><span class="badge ${badgePago}">${p.pago ? p.pago.estado : 'N/A'}</span></td>
                     <td><span class="badge ${badgeEnvio}">${p.envio ? p.envio.estado : 'N/A'}</span></td>
                     <td class="text-end">
@@ -1433,7 +1433,6 @@
                                 <select id="update-pedido-estado" class="form-select">
                                     <option value="PENDIENTE" ${p.estado === 'PENDIENTE' ? 'selected' : ''}>PENDIENTE</option>
                                     <option value="RESERVADO" ${p.estado === 'RESERVADO' ? 'selected' : ''}>RESERVADO</option>
-                                    <option value="PAGADO" ${p.estado === 'PAGADO' ? 'selected' : ''}>PAGADO</option>
                                     <option value="EN_PREPARACION" ${p.estado === 'EN_PREPARACION' ? 'selected' : ''}>EN PREPARACIÓN</option>
                                     <option value="EN_TRANSITO" ${p.estado === 'EN_TRANSITO' ? 'selected' : ''}>EN TRÁNSITO</option>
                                     <option value="ENTREGADO" ${p.estado === 'ENTREGADO' ? 'selected' : ''}>ENTREGADO</option>
