@@ -2,11 +2,12 @@ package com.ofimarck.dto.request;
 
 import com.ofimarck.domain.DireccionEnvio;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 
 public class PedidoRequest {
 
-    @NotNull(message = "La dirección de envío es obligatoria")
+    // La dirección es obligatoria solo para ventas con envío (tipoPago = TOTAL).
+    // En reservas (ADELANTO) el cliente recoge en tienda y no se envía dirección.
+    // El controlador valida la obligatoriedad según el tipo de pago.
     private Integer idDireccionEnvio;
 
     @NotBlank(message = "El método de pago es obligatorio")

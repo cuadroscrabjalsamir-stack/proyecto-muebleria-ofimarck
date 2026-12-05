@@ -42,9 +42,11 @@ public class GlobalExceptionHandler {
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             errors.put(error.getField(), error.getDefaultMessage());
         }
+        String mensaje = errors.values().stream().findFirst().orElse("Datos de la petición inválidos");
         body.put("timestamp", LocalDateTime.now());
         body.put("status", HttpStatus.BAD_REQUEST.value());
         body.put("error", "Error de validación");
+        body.put("message", mensaje);
         body.put("detalles", errors);
         return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
     }
