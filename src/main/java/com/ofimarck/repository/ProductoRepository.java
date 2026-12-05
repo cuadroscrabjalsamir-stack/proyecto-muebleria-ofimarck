@@ -28,4 +28,7 @@ public interface ProductoRepository extends JpaRepository<Producto, Integer> {
 
     @Query("SELECT p FROM Producto p WHERE p.estado = true AND p.stock <= p.stockMinimo ORDER BY p.stock ASC")
     List<Producto> findAlertasStock();
+
+    @Query(value = "SELECT * FROM muebleria.producto WHERE id_producto = :id FOR UPDATE", nativeQuery = true)
+    Optional<Producto> findByIdForUpdate(@Param("id") Integer id);
 }

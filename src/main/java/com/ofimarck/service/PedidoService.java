@@ -314,6 +314,31 @@ public class PedidoService implements IPedidoService {
                 pedido.setEstado("PAGADO");
             }
             pedidoRepository.save(pedido);
+
+            // Descontar stock permanente para productos que no se reservaron al crear
+            // (es decir, aquellos con stock > cantidad al momento del checkout).
+            // Se usa SELECT FOR UPDATE para evitar condiciones de carrera entre
+            // aprobaciones concurrentes de pagos.
+            for (DetallePedido detalle : pedido.getDetalles()) {
+                Producto producto = productoRepository.findByIdForUpdate(detalle.getProducto().getIdProducto())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Producto no encontrado con ID: " + detalle.getProducto().getIdProducto()));
+                if (Boolean.TRUE.equals(producto.getStockReservado())) {
+                    // El stock ya fue descontado al crear el pedido (última unidad), no volver a descontar.
+                    continue;
+                }
+                if (producto.getStock() < detalle.getCantidad()) {
+                    throw new StockInsuficienteException(
+                            "Stock insuficiente al aprobar el pago para el producto '" + producto.getNombre() +
+                                    "'. Stock disponible: " + producto.getStock() +
+                                    ", cantidad requerida: " + detalle.getCantidad());
+                }
+                producto.setStock(producto.getStock() - detalle.getCantidad());
+                productoRepository.save(producto);
+                log.info("stock_descontado_aprobacion productoId={} nombre={} stockNuevo={} cantidad={} idPedido={}",
+                        producto.getIdProducto(), producto.getNombre(), producto.getStock(),
+                        detalle.getCantidad(), idPedido);
+            }
         } else if ("RECHAZADO".equals(nuevoEstado)) {
             if (esReserva) {
                 pedido.setEstado("CANCELADO");
@@ -322,6 +347,22 @@ public class PedidoService implements IPedidoService {
                 pedido.setEstado("RECHAZADO");
             }
             pedidoRepository.save(pedido);
+
+            // Devolver stock reservado solo para productos que se reservaron al crear
+            // (última unidad). Los que no se reservaron (stock > cantidad) nunca se tocaron.
+            for (DetallePedido detalle : pedido.getDetalles()) {
+                Producto producto = productoRepository.findByIdForUpdate(detalle.getProducto().getIdProducto())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Producto no encontrado con ID: " + detalle.getProducto().getIdProducto()));
+                if (Boolean.TRUE.equals(producto.getStockReservado())) {
+                    producto.setStock(producto.getStock() + detalle.getCantidad());
+                    producto.setStockReservado(false);
+                    productoRepository.save(producto);
+                    log.info("stock_devuelto_rechazo productoId={} nombre={} stockNuevo={} cantidadDevuelta={} idPedido={}",
+                            producto.getIdProducto(), producto.getNombre(), producto.getStock(),
+                            detalle.getCantidad(), idPedido);
+                }
+            }
         }
 
         Pago guardado = pagoRepository.save(pago);

@@ -118,9 +118,9 @@ public class PedidoClienteService implements IPedidoClienteService {
         Preconditions.checkArgument(carrito != null && !carrito.isEmpty(),
                 "El carrito está vacío. Agregue productos antes de proceder al checkout.");
 
-        // Validar stock de cada item antes de crear el pedido
+        // Validar stock de cada item antes de crear el pedido y reservar última unidad
         for (CarritoItem item : carrito.getItems()) {
-            Producto producto = productoRepository.findById(item.getIdProducto())
+            Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
             if (!producto.getEstado()) {
                 throw new BadRequestException("El producto está inactivo: " + producto.getNombre());
@@ -129,6 +129,14 @@ public class PedidoClienteService implements IPedidoClienteService {
                 log.warn("stock_insuficiente productoId={} nombre={} stockDisponible={} cantidadSolicitada={}",
                         producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
                 throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
+            }
+            // Reservar stock solo cuando el producto se agota (última unidad disponible)
+            if (producto.getStock() - item.getCantidad() <= 0) {
+                producto.setStock(producto.getStock() - item.getCantidad());
+                producto.setStockReservado(true);
+                productoRepository.save(producto);
+                log.info("stock_reservado_ultima_unidad productoId={} nombre={} stockNuevo={} cantidad={}",
+                        producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
             }
         }
 
@@ -229,9 +237,9 @@ public class PedidoClienteService implements IPedidoClienteService {
         Preconditions.checkArgument(carrito != null && !carrito.isEmpty(),
                 "El carrito está vacío. Agregue productos antes de reservar.");
 
-        // Validar stock de cada item antes de crear la reserva
+        // Validar stock de cada item antes de crear la reserva y reservar última unidad
         for (CarritoItem item : carrito.getItems()) {
-            Producto producto = productoRepository.findById(item.getIdProducto())
+            Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
             if (!producto.getEstado()) {
                 throw new BadRequestException("El producto está inactivo: " + producto.getNombre());
@@ -240,6 +248,14 @@ public class PedidoClienteService implements IPedidoClienteService {
                 log.warn("stock_insuficiente_reserva productoId={} nombre={} stockDisponible={} cantidadSolicitada={}",
                         producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
                 throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
+            }
+            // Reservar stock solo cuando el producto se agota (última unidad disponible)
+            if (producto.getStock() - item.getCantidad() <= 0) {
+                producto.setStock(producto.getStock() - item.getCantidad());
+                producto.setStockReservado(true);
+                productoRepository.save(producto);
+                log.info("stock_reservado_ultima_unidad_reserva productoId={} nombre={} stockNuevo={} cantidad={}",
+                        producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
             }
         }
 
