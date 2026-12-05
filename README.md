@@ -108,6 +108,5 @@ entorno.
 ## 💻 Acceso Rápido
 
 - **URL del Panel Administrador:** [http://localhost:8080/admin](http://localhost:8080/admin)
-- **Credenciales por defecto:**
-  - **Correo:** `admin@ofimarck.pe`
-  - **Contraseña:** `admin123`
+- **Correo administrativo:** `admin@ofimarck.pe`
+- **Contraseña:** se configura fuera del repositorio y no se publica en GitHub.

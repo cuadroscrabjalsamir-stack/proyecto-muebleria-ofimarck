@@ -97,7 +97,7 @@ Comprobaciones adicionales:
 # La imagen corre con usuario no root
 docker compose exec app id
 
-# Flyway aplicÃ³ las cuatro migraciones (V1 a V4)
+# Flyway aplicÃ³ las siete migraciones (V1 a V7)
 docker compose exec app sh -c "ls -la /app"
 
 # La base responde
@@ -107,7 +107,7 @@ docker compose exec db pg_isready -U ofimarck -d muebles_ofimarck
 Prueba de humo en el navegador:
 
 1. Abre `http://localhost:8080`.
-2. Inicia sesiÃ³n con `admin@ofimarck.pe` / `admin123`.
+2. Inicia sesiÃ³n con las credenciales administrativas configuradas para ese entorno.
 3. Entra a `/catalogo`, agrega un producto al carrito y revisa `/admin`.
 4. Cierra sesiÃ³n y vuelve a entrar (valida cookies y sesiÃ³n).
 
@@ -127,7 +127,7 @@ docker compose down -v
 
 - La imagen multi-etapa compila con Java 17.
 - El contenedor arranca sin credenciales dentro de la imagen.
-- Flyway crea el esquema `muebleria` y aplica `V1` a `V4` (incluye `producto_imagen`).
+- Flyway crea el esquema `muebleria` y aplica `V1` a `V7` (incluye `producto_imagen` y las reservas de stock).
 - La aplicaciÃ³n responde en `/actuator/health` y el login funciona.
 
 **Guarda evidencia**: captura de `docker compose ps`, salida de `docker compose logs`,
@@ -138,10 +138,9 @@ incorporarse al CapÃ­tulo 4.
 
 ## 3. Publicar el cÃ³digo en GitHub
 
-Render construye desde el repositorio, no desde tu disco. En el estado actual hay
-archivos sin versionar que son imprescindibles: `Dockerfile`, `docker-compose.yml`,
-`render.yaml`, `.dockerignore`, `src/main/resources/static/css`, `static/js`,
-`static/img/sofa-seccional.jpg` y `scripts/`.
+Render construye desde el repositorio, no desde tu disco. Los archivos necesarios
+para el despliegue (`Dockerfile`, `docker-compose.yml`, `render.yaml`, `.dockerignore`,
+recursos estáticos y `scripts/`) ya están versionados en `main`.
 
 ```powershell
 git status
@@ -222,7 +221,7 @@ Invoke-RestMethod https://<servicio>.onrender.com/actuator/health
 Debe devolver `UP`. Luego:
 
 1. Abre `https://<servicio>.onrender.com`.
-2. Inicia sesiÃ³n con `admin@ofimarck.pe` / `admin123`.
+2. Inicia sesiÃ³n con las credenciales administrativas configuradas para ese entorno.
 3. Recorre `/catalogo`, `/carrito` y `/admin`.
 4. Revisa **Logs** en Render: deben aparecer las migraciones de Flyway y el arranque
    de Tomcat sin excepciones.
