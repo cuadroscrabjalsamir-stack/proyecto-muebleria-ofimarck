@@ -25,6 +25,7 @@ import com.google.common.collect.ImmutableList;
 import jakarta.servlet.http.HttpSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,6 +97,11 @@ public class PedidoClienteService implements IPedidoClienteService {
 
         Usuario usuario = usuarioRepository.findById(idUsuario)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+
+        // El tipo de pago ADELANTO solo se permite por el endpoint /reservar
+        if ("ADELANTO".equalsIgnoreCase(request.getTipoPago())) {
+            throw new BadRequestException("Para una reserva con adelanto use el endpoint POST /api/pedidos/reservar");
+        }
 
         DireccionEnvio direccion = direccionRepository.findById(request.getIdDireccionEnvio())
                 .orElseThrow(() -> new ResourceNotFoundException("Dirección de envío no encontrada"));
@@ -204,6 +210,172 @@ public class PedidoClienteService implements IPedidoClienteService {
                 pedidoGuardado.getFechaPedido(),
                 referencia
         );
+    }
+
+    @Override
+    @Transactional
+    public PedidoResponse reservarConAdelanto(Integer idUsuario, PedidoRequest request, HttpSession session) {
+        Preconditions.checkArgument(idUsuario != null && idUsuario > 0,
+                "El identificador de usuario es requerido");
+        Preconditions.checkArgument(request != null, "La solicitud de reserva es requerida");
+        Preconditions.checkArgument("ADELANTO".equalsIgnoreCase(request.getTipoPago()),
+                "El tipo de pago debe ser 'ADELANTO' para una reserva");
+
+        Usuario usuario = usuarioRepository.findById(idUsuario)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con ID: " + idUsuario));
+
+        Carrito carrito = (Carrito) session.getAttribute("CARRITO");
+
+        Preconditions.checkArgument(carrito != null && !carrito.isEmpty(),
+                "El carrito está vacío. Agregue productos antes de reservar.");
+
+        // Validar stock de cada item antes de crear la reserva
+        for (CarritoItem item : carrito.getItems()) {
+            Producto producto = productoRepository.findById(item.getIdProducto())
+                    .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
+            if (!producto.getEstado()) {
+                throw new BadRequestException("El producto está inactivo: " + producto.getNombre());
+            }
+            if (producto.getStock() < item.getCantidad()) {
+                log.warn("stock_insuficiente_reserva productoId={} nombre={} stockDisponible={} cantidadSolicitada={}",
+                        producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
+                throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
+            }
+        }
+
+        // Calcular totales
+        BigDecimal subtotal = carrito.getTotal();
+        BigDecimal costoEnvio = BigDecimal.ZERO; // Recogida en tienda, sin envío
+        BigDecimal total = subtotal.add(costoEnvio);
+
+        // Adelanto del 10% calculado en el servidor; el cliente no puede modificarlo
+        BigDecimal montoAdelanto = total.multiply(new BigDecimal("0.10")).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal saldoPendiente = total.subtract(montoAdelanto);
+
+        // Plazo de recogida: 7 días desde ahora
+        OffsetDateTime fechaExpiracion = OffsetDateTime.now().plusDays(7);
+
+        // Crear pedido de reserva
+        Pedido pedido = new Pedido();
+        pedido.setUsuario(usuario);
+        pedido.setDireccionEnvio(null); // Recogida en tienda, no requiere dirección de envío
+        pedido.setDireccionSnapshot(buildDireccionSnapshotTienda());
+        pedido.setSubtotal(subtotal);
+        pedido.setCostoEnvio(costoEnvio);
+        pedido.setTotal(total);
+        pedido.setEstado("RESERVADO");
+        pedido.setTipoPago("ADELANTO");
+        pedido.setMontoAdelanto(montoAdelanto);
+        pedido.setSaldoPendiente(saldoPendiente);
+        pedido.setEstadoReserva("ACTIVA");
+        pedido.setFechaExpiracionReserva(fechaExpiracion);
+        pedido.setObservaciones("Reserva con adelanto del 10%. Plazo de recogida: " + fechaExpiracion);
+        final Pedido pedidoGuardado = pedidoRepository.save(pedido);
+
+        // Crear detalles y guardarlos con colección inmutable (Guava ImmutableList)
+        List<DetallePedido> detalles = carrito.getItems().stream()
+                .map(item -> {
+                    Producto producto = productoRepository.findById(item.getIdProducto())
+                            .orElseThrow(() -> new ResourceNotFoundException(
+                                    "Producto no encontrado: " + item.getIdProducto()));
+                    DetallePedido detalle = new DetallePedido();
+                    detalle.setPedido(pedidoGuardado);
+                    detalle.setProducto(producto);
+                    detalle.setNombreProducto(producto.getNombre());
+                    detalle.setCantidad(item.getCantidad());
+                    detalle.setPrecioUnitario(item.getPrecioUnitario());
+                    detalle.setSubtotal(item.getSubtotal());
+                    return detalle;
+                })
+                .collect(Collectors.toList());
+
+        ImmutableList<DetallePedido> detallesInmutables = ImmutableList.copyOf(detalles);
+        detallesInmutables.forEach(detallePedidoRepository::save);
+
+        pedidoGuardado.getDetalles().addAll(detalles);
+
+        // Referencia generada por el servidor para el pago del adelanto
+        String referencia = obtenerReferenciaSesion(session);
+
+        // Crear pago del adelanto: estado APROBADO para activar el descuento de stock
+        // mediante el trigger fn_confirmar_pago. El monto es solo el 10%.
+        Pago pago = new Pago();
+        pago.setPedido(pedidoGuardado);
+        pago.setMetodo(request.getMetodoPago() != null ? request.getMetodoPago() : "TARJETA");
+        pago.setEstado("APROBADO"); // El adelanto ya fue pagado por la plataforma
+        pago.setMonto(montoAdelanto);
+        pago.setReferencia(referencia);
+        pedidoGuardado.setPago(pago);
+
+        // NO se crea envío: la recogida es en tienda física
+
+        pedidoRepository.save(pedidoGuardado);
+
+        // Limpiar carrito y referencia temporal después de crear la reserva
+        carritoService.limpiarCarrito(session);
+        session.removeAttribute(REFERENCIA_SESSION_ATTR);
+
+        log.info("reserva_creada idPedido={} codigo={} idUsuario={} total={} adelanto={} saldoPendiente={} expiracion={}",
+                pedidoGuardado.getIdPedido(), pedidoGuardado.getCodigo(), idUsuario, total,
+                montoAdelanto, saldoPendiente, fechaExpiracion);
+
+        return new PedidoResponse(
+                pedidoGuardado.getIdPedido(),
+                pedidoGuardado.getCodigo(),
+                pedidoGuardado.getTotal(),
+                pedidoGuardado.getEstado(),
+                pedidoGuardado.getFechaPedido(),
+                referencia,
+                pedidoGuardado.getTipoPago(),
+                pedidoGuardado.getMontoAdelanto(),
+                pedidoGuardado.getSaldoPendiente(),
+                pedidoGuardado.getEstadoReserva(),
+                pedidoGuardado.getFechaExpiracionReserva()
+        );
+    }
+
+    /**
+     * Expira las reservas cuyo plazo de recogida ha vencido.
+     * Restaura el stock de los productos y mantiene el adelanto para la tienda.
+     * Se ejecuta cada hora.
+     */
+    @Scheduled(fixedDelay = 3600000)
+    @Transactional
+    public void expirarReservasVencidas() {
+        OffsetDateTime ahora = OffsetDateTime.now();
+        List<Pedido> reservasVencidas = pedidoRepository.findByEstadoReservaAndFechaExpiracionReservaBefore(
+                "ACTIVA", ahora);
+
+        if (reservasVencidas.isEmpty()) {
+            return;
+        }
+
+        log.info("expiracion_reservas cantidad={} ahora={}", reservasVencidas.size(), ahora);
+
+        for (Pedido pedido : reservasVencidas) {
+            // Restaurar stock de cada producto del detalle
+            for (DetallePedido detalle : pedido.getDetalles()) {
+                Producto producto = detalle.getProducto();
+                Integer stockNuevo = producto.getStock() + detalle.getCantidad();
+                producto.setStock(stockNuevo);
+                productoRepository.save(producto);
+
+                // Registrar movimiento de inventario (restauración por expiración)
+                // Nota: se reutiliza el usuario del pedido para la auditoría
+                log.info("stock_restaurado_expiracion productoId={} nombre={} cantidadRestaurada={} stockNuevo={} pedido={}",
+                        producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
+                        stockNuevo, pedido.getIdPedido());
+            }
+
+            // Marcar la reserva como expirada
+            pedido.setEstadoReserva("EXPIRADA");
+            pedido.setEstado("CANCELADO");
+            pedidoRepository.save(pedido);
+
+            log.info("reserva_expirada idPedido={} codigo={} idUsuario={} adelantoRetenido={}",
+                    pedido.getIdPedido(), pedido.getCodigo(), pedido.getUsuario().getIdUsuario(),
+                    pedido.getMontoAdelanto());
+        }
     }
 
     @Override
@@ -330,6 +502,12 @@ public class PedidoClienteService implements IPedidoClienteService {
         );
     }
 
+    private String buildDireccionSnapshotTienda() {
+        return String.format(
+                "{\"destinatario\":\"Recogida en tienda\",\"telefono\":\"\",\"departamento\":\"\",\"provincia\":\"\",\"distrito\":\"\",\"direccion\":\"Tienda física Ofimarck\",\"referencia\":\"Recoger en local con código de pedido\"}"
+        );
+    }
+
     private PedidoResponse toDto(Pedido pedido) {
         return new PedidoResponse(
                 pedido.getIdPedido(),
@@ -337,7 +515,12 @@ public class PedidoClienteService implements IPedidoClienteService {
                 pedido.getTotal(),
                 pedido.getEstado(),
                 pedido.getFechaPedido(),
-                pedido.getPago() != null ? pedido.getPago().getReferencia() : null
+                pedido.getPago() != null ? pedido.getPago().getReferencia() : null,
+                pedido.getTipoPago(),
+                pedido.getMontoAdelanto(),
+                pedido.getSaldoPendiente(),
+                pedido.getEstadoReserva(),
+                pedido.getFechaExpiracionReserva()
         );
     }
 }

@@ -970,6 +970,13 @@
                     <div class="row g-4">
                         <div class="col-md-7">
                             <div class="mb-3">
+                                <label class="form-label fw-semibold" for="checkout-tipo">Tipo de compra</label>
+                                <select id="checkout-tipo" class="form-select" required onchange="cambiarTipoCompra()">
+                                    <option value="TOTAL" selected>Pagar total ahora (envío a domicilio)</option>
+                                    <option value="ADELANTO">Reservar con adelanto del 10% (recoger en tienda)</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
                                 <label class="form-label fw-semibold" for="checkout-metodo">Método de pago</label>
                                 <select id="checkout-metodo" class="form-select" required>
                                     <option value="TRANSFERENCIA">Transferencia bancaria</option>
@@ -992,7 +999,7 @@
                                     Se genera automáticamente y no puede modificarse.
                                 </div>
                             </div>
-                            <div class="mb-2">
+                            <div class="mb-2" id="wrap-direccion">
                                 <div class="d-flex justify-content-between align-items-center">
                                     <label class="form-label fw-semibold mb-1" for="checkout-direccion">Dirección de envío</label>
                                     <button type="button" class="btn btn-link btn-sm p-0" onclick="toggleFormDireccion()">
@@ -1047,7 +1054,9 @@
                                 <div id="checkout-items"></div>
                                 <hr>
                                 <div class="row-line"><span>Subtotal</span><strong id="checkout-subtotal">S/ 0.00</strong></div>
-                                <div class="row-line"><span>Envío</span><span>S/ 15.00</span></div>
+                                <div id="row-envio" class="row-line"><span>Envío</span><span>S/ 15.00</span></div>
+                                <div id="row-adelanto" class="row-line text-info d-none"><span>Adelanto (10%)</span><strong id="checkout-adelanto">S/ 0.00</strong></div>
+                                <div id="row-saldo" class="row-line text-success d-none"><span>Saldo en tienda</span><strong id="checkout-saldo">S/ 0.00</strong></div>
                                 <div class="d-flex justify-content-between fs-5 fw-bold text-dark">
                                     <span>Total</span><span id="checkout-total">S/ 0.00</span>
                                 </div>
@@ -1078,6 +1087,13 @@
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Código de pedido</span><strong id="exito-codigo">-</strong></div>
                     <div class="d-flex justify-content-between mb-2"><span class="text-muted">Referencia de pago</span><strong id="exito-referencia" class="font-monospace">-</strong></div>
                     <div class="d-flex justify-content-between"><span class="text-muted">Total</span><strong id="exito-total">S/ 0.00</strong></div>
+                    <div id="exito-reserva-wrap" class="d-none mt-3 pt-2 border-top">
+                        <div class="d-flex justify-content-between mb-2"><span class="text-muted">Tipo de pago</span><strong id="exito-tipo-pago" class="badge"></strong></div>
+                        <div class="d-flex justify-content-between mb-2"><span class="text-muted text-info">Adelanto (10%)</span><strong id="exito-adelanto">S/ 0.00</strong></div>
+                        <div class="d-flex justify-content-between mb-2"><span class="text-muted text-success">Saldo en tienda</span><strong id="exito-saldo">S/ 0.00</strong></div>
+                        <div class="d-flex justify-content-between"><span class="text-muted">Expiración de reserva</span><strong id="exito-expiracion">-</strong></div>
+                        <p class="text-muted small mt-2 mb-0">Tienes hasta la fecha indicada para recoger en tienda y pagar el saldo. Si no recoges a tiempo, la reserva expira y el producto vuelve a la venta.</p>
+                    </div>
                 </div>
                 <div class="d-grid gap-2">
                     <a th:if="${logueado}" th:href="@{/usuario}" class="btn btn-primary">
@@ -1493,7 +1509,21 @@
         `).join('');
         const subtotal = items.reduce((acc, item) => acc + Number(item.subtotal || 0), 0);
         document.getElementById('checkout-subtotal').textContent = money(subtotal);
-        document.getElementById('checkout-total').textContent = money(subtotal + ENVIO);
+
+        const tipo = document.getElementById('checkout-tipo')?.value || 'TOTAL';
+        const envio = tipo === 'ADELANTO' ? 0 : ENVIO;
+        const total = subtotal + envio;
+        const adelanto = tipo === 'ADELANTO' ? (total * 0.10).toFixed(2) : 0;
+        const saldo = tipo === 'ADELANTO' ? (total - adelanto).toFixed(2) : 0;
+
+        document.getElementById('row-envio').classList.toggle('d-none', tipo === 'ADELANTO');
+        document.getElementById('row-adelanto').classList.toggle('d-none', tipo !== 'ADELANTO');
+        document.getElementById('row-saldo').classList.toggle('d-none', tipo !== 'ADELANTO');
+        if (tipo === 'ADELANTO') {
+            document.getElementById('checkout-adelanto').textContent = money(adelanto);
+            document.getElementById('checkout-saldo').textContent = money(saldo);
+        }
+        document.getElementById('checkout-total').textContent = money(total);
     }
 
     async function agregarAlCarrito(id, boton) {
@@ -1594,8 +1624,27 @@
         }
 
         renderResumenCheckout();
+        const selectTipo = document.getElementById('checkout-tipo');
+        if (selectTipo) selectTipo.value = 'TOTAL';
+        cambiarTipoCompra();
         await Promise.all([cargarReferenciaPago(), cargarDireccionesCheckout()]);
         modales.modalCheckout.show();
+    }
+
+    function cambiarTipoCompra() {
+        const selectTipo = document.getElementById('checkout-tipo');
+        const wrapDireccion = document.getElementById('wrap-direccion');
+        const selectDireccion = document.getElementById('checkout-direccion');
+        if (!selectTipo || !wrapDireccion) return;
+
+        const esReserva = selectTipo.value === 'ADELANTO';
+
+        // En reserva no se requiere dirección de envío (recogida en tienda)
+        wrapDireccion.classList.toggle('d-none', esReserva);
+        if (selectDireccion) selectDireccion.required = !esReserva;
+        if (esReserva) selectDireccion.value = '';
+
+        renderResumenCheckout();
     }
 
     async function cargarReferenciaPago() {
@@ -1707,8 +1756,10 @@
             modales.modalLogin.show();
             return;
         }
+        const tipoPago = document.getElementById('checkout-tipo')?.value || 'TOTAL';
         const idDireccion = Number(document.getElementById('checkout-direccion').value);
-        if (!idDireccion) {
+
+        if (tipoPago === 'TOTAL' && !idDireccion) {
             mostrarToast('Selecciona o registra una dirección de envío', 'warning');
             return;
         }
@@ -1716,13 +1767,17 @@
         const boton = document.getElementById('btnConfirmarPedido');
         setBotonCargando(boton, true, 'Procesando...');
         try {
-            const res = await fetch(`${API}/pedidos?idUsuario=${USUARIO_ID}`, {
+            const esReserva = tipoPago === 'ADELANTO';
+            const url = esReserva ? `${API}/pedidos/reservar?idUsuario=${USUARIO_ID}` : `${API}/pedidos?idUsuario=${USUARIO_ID}`;
+            const body = {
+                idDireccionEnvio: idDireccion || null,
+                metodoPago: metodo,
+                tipoPago: tipoPago
+            };
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    idDireccionEnvio: idDireccion,
-                    metodoPago: metodo
-                })
+                body: JSON.stringify(body)
             });
             if (res.status === 401) {
                 sessionStorage.setItem('ofimarck_pending_checkout', '1');
@@ -1738,6 +1793,26 @@
             document.getElementById('exito-codigo').textContent = data.codigo || ('#' + data.idPedido);
             document.getElementById('exito-referencia').textContent = data.referencia || referenciaActual || '-';
             document.getElementById('exito-total').textContent = money(data.total);
+
+            // Mostrar información de reserva si aplica
+            const wrapReserva = document.getElementById('exito-reserva-wrap');
+            const lblTipo = document.getElementById('exito-tipo-pago');
+            const lblAdelanto = document.getElementById('exito-adelanto');
+            const lblSaldo = document.getElementById('exito-saldo');
+            const lblExpiracion = document.getElementById('exito-expiracion');
+            if (wrapReserva && lblTipo) {
+                lblTipo.textContent = esReserva ? 'Reserva con adelanto (10%)' : 'Pago total';
+                lblTipo.className = esReserva ? 'badge bg-info text-dark' : 'badge bg-success';
+                if (esReserva) {
+                    lblAdelanto.textContent = money(data.montoAdelanto || 0);
+                    lblSaldo.textContent = money(data.saldoPendiente || 0);
+                    lblExpiracion.textContent = data.fechaExpiracionReserva || '-';
+                    wrapReserva.classList.remove('d-none');
+                } else {
+                    wrapReserva.classList.add('d-none');
+                }
+            }
+
             modales.modalCheckout.hide();
             modales.modalExito.show();
             document.getElementById('formCheckout').reset();
@@ -1746,7 +1821,7 @@
             carritoActual = { items: [], totalItems: 0, total: 0 };
             actualizarBadge(0);
             renderCarrito();
-            mostrarToast('Pedido registrado correctamente', 'success');
+            mostrarToast(esReserva ? 'Reserva registrada correctamente' : 'Pedido registrado correctamente', 'success');
         } catch (error) {
             mostrarToast(error.message, 'danger');
         } finally {

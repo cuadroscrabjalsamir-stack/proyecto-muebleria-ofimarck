@@ -57,6 +57,21 @@ public class Pedido {
     @Column(name = "observaciones", length = 300)
     private String observaciones;
 
+    @Column(name = "tipo_pago", nullable = false, length = 20)
+    private String tipoPago = "TOTAL";
+
+    @Column(name = "monto_adelanto", nullable = false, precision = 12, scale = 2)
+    private BigDecimal montoAdelanto = BigDecimal.ZERO;
+
+    @Column(name = "saldo_pendiente", nullable = false, precision = 12, scale = 2)
+    private BigDecimal saldoPendiente = BigDecimal.ZERO;
+
+    @Column(name = "estado_reserva", nullable = false, length = 20)
+    private String estadoReserva = "NINGUNA";
+
+    @Column(name = "fecha_expiracion_reserva")
+    private OffsetDateTime fechaExpiracionReserva;
+
     @Column(name = "fecha_pedido", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime fechaPedido;
 
@@ -148,6 +163,46 @@ public class Pedido {
 
     public void setEstado(String estado) {
         this.estado = estado;
+    }
+
+    public String getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(String tipoPago) {
+        this.tipoPago = tipoPago;
+    }
+
+    public BigDecimal getMontoAdelanto() {
+        return montoAdelanto;
+    }
+
+    public void setMontoAdelanto(BigDecimal montoAdelanto) {
+        this.montoAdelanto = montoAdelanto;
+    }
+
+    public BigDecimal getSaldoPendiente() {
+        return saldoPendiente;
+    }
+
+    public void setSaldoPendiente(BigDecimal saldoPendiente) {
+        this.saldoPendiente = saldoPendiente;
+    }
+
+    public String getEstadoReserva() {
+        return estadoReserva;
+    }
+
+    public void setEstadoReserva(String estadoReserva) {
+        this.estadoReserva = estadoReserva;
+    }
+
+    public OffsetDateTime getFechaExpiracionReserva() {
+        return fechaExpiracionReserva;
+    }
+
+    public void setFechaExpiracionReserva(OffsetDateTime fechaExpiracionReserva) {
+        this.fechaExpiracionReserva = fechaExpiracionReserva;
     }
 
     public String getObservaciones() {

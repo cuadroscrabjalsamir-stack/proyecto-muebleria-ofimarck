@@ -60,6 +60,27 @@ public class PedidoClienteController {
         return ResponseEntity.ok(respuesta);
     }
 
+    @PostMapping("/reservar")
+    public ResponseEntity<?> reservar(@Valid @RequestBody PedidoRequest request,
+                                      @RequestParam Integer idUsuario,
+                                      HttpSession session) {
+        ResponseEntity<?> acceso = validarAcceso(idUsuario, session);
+        if (acceso != null) {
+            return acceso;
+        }
+        if (idUsuario == null || idUsuario <= 0) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "ID de usuario inválido", "message", "ID de usuario inválido"));
+        }
+        if (!"ADELANTO".equalsIgnoreCase(request.getTipoPago())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "Tipo de pago inválido para reserva",
+                            "message", "Para reservar debe usar tipoPago = 'ADELANTO'"));
+        }
+        PedidoResponse respuesta = pedidoClienteService.reservarConAdelanto(idUsuario, request, session);
+        return ResponseEntity.ok(respuesta);
+    }
+
     @GetMapping
     public ResponseEntity<?> listar(@RequestParam Integer idUsuario, HttpSession session) {
         ResponseEntity<?> acceso = validarAcceso(idUsuario, session);

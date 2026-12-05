@@ -18,6 +18,12 @@ public class PedidoRequest {
      */
     private String referencia;
 
+    /**
+     * Tipo de pago: 'TOTAL' (venta normal) o 'ADELANTO' (reserva con 10% de adelanto).
+     * El cliente no puede modificar el monto del adelanto; se calcula en el servidor.
+     */
+    private String tipoPago = "TOTAL";
+
     public PedidoRequest() {
     }
 
@@ -43,5 +49,13 @@ public class PedidoRequest {
 
     public void setReferencia(String referencia) {
         this.referencia = referencia;
+    }
+
+    public String getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(String tipoPago) {
+        this.tipoPago = tipoPago;
     }
 }

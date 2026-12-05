@@ -11,6 +11,11 @@ public class PedidoResponse {
     private String estado;
     private OffsetDateTime fechaPedido;
     private String referencia;
+    private String tipoPago;
+    private BigDecimal montoAdelanto;
+    private BigDecimal saldoPendiente;
+    private String estadoReserva;
+    private OffsetDateTime fechaExpiracionReserva;
 
     public PedidoResponse() {
     }
@@ -23,6 +28,23 @@ public class PedidoResponse {
         this.estado = estado;
         this.fechaPedido = fechaPedido;
         this.referencia = referencia;
+    }
+
+    public PedidoResponse(Long idPedido, String codigo, BigDecimal total, String estado,
+                          OffsetDateTime fechaPedido, String referencia,
+                          String tipoPago, BigDecimal montoAdelanto, BigDecimal saldoPendiente,
+                          String estadoReserva, OffsetDateTime fechaExpiracionReserva) {
+        this.idPedido = idPedido;
+        this.codigo = codigo;
+        this.total = total;
+        this.estado = estado;
+        this.fechaPedido = fechaPedido;
+        this.referencia = referencia;
+        this.tipoPago = tipoPago;
+        this.montoAdelanto = montoAdelanto;
+        this.saldoPendiente = saldoPendiente;
+        this.estadoReserva = estadoReserva;
+        this.fechaExpiracionReserva = fechaExpiracionReserva;
     }
 
     public Long getIdPedido() {
@@ -71,5 +93,45 @@ public class PedidoResponse {
 
     public void setReferencia(String referencia) {
         this.referencia = referencia;
+    }
+
+    public String getTipoPago() {
+        return tipoPago;
+    }
+
+    public void setTipoPago(String tipoPago) {
+        this.tipoPago = tipoPago;
+    }
+
+    public BigDecimal getMontoAdelanto() {
+        return montoAdelanto;
+    }
+
+    public void setMontoAdelanto(BigDecimal montoAdelanto) {
+        this.montoAdelanto = montoAdelanto;
+    }
+
+    public BigDecimal getSaldoPendiente() {
+        return saldoPendiente;
+    }
+
+    public void setSaldoPendiente(BigDecimal saldoPendiente) {
+        this.saldoPendiente = saldoPendiente;
+    }
+
+    public String getEstadoReserva() {
+        return estadoReserva;
+    }
+
+    public void setEstadoReserva(String estadoReserva) {
+        this.estadoReserva = estadoReserva;
+    }
+
+    public OffsetDateTime getFechaExpiracionReserva() {
+        return fechaExpiracionReserva;
+    }
+
+    public void setFechaExpiracionReserva(OffsetDateTime fechaExpiracionReserva) {
+        this.fechaExpiracionReserva = fechaExpiracionReserva;
     }
 }

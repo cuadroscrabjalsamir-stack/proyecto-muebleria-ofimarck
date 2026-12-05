@@ -26,4 +26,11 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
 
     @Query("SELECT COUNT(p) FROM Pedido p WHERE p.estado IN ('PAGADO', 'EN_PREPARACION', 'EN_TRANSITO', 'ENTREGADO')")
     long countPagadosValidos();
+
+    /**
+     * Encuentra reservas activas cuya fecha de expiración ya venció.
+     * Usado por el tarea programada de expiración de reservas.
+     */
+    List<Pedido> findByEstadoReservaAndFechaExpiracionReservaBefore(
+            String estadoReserva, java.time.OffsetDateTime fechaExpiracion);
 }

@@ -40,6 +40,19 @@ public interface IPedidoClienteService {
     PedidoResponse crearPedido(Integer idUsuario, PedidoRequest request, jakarta.servlet.http.HttpSession session);
 
     /**
+     * Crea una reserva con adelanto del 10% del total. El cliente paga el
+     * adelanto por la plataforma y tiene un plazo de recogida (aprox. 7 días)
+     * para pagar el saldo en tienda. Si no recoge a tiempo, la reserva expira,
+     * el adelanto se queda para la tienda y el producto vuelve a la venta.
+     *
+     * @param idUsuario identificador del usuario autenticado
+     * @param request datos del pedido (debe incluir tipoPago = 'ADELANTO')
+     * @param session sesión HTTP que contiene el carrito
+     * @return respuesta resumida de la reserva creada
+     */
+    PedidoResponse reservarConAdelanto(Integer idUsuario, PedidoRequest request, jakarta.servlet.http.HttpSession session);
+
+    /**
      * Lista los pedidos de un usuario.
      *
      * @param idUsuario identificador del usuario
