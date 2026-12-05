@@ -747,13 +747,38 @@
         </div>
     </div>
 
+    <!-- MODAL: VALIDAR PAGO -->
+    <div class="modal fade" id="modalValidarPago" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-white">
+                    <h5 class="modal-title" id="modalValidarPagoTitulo">Validar Pago</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="modalValidarPagoId">
+                    <input type="hidden" id="modalValidarPagoEstado">
+                    <div class="mb-3">
+                        <label class="form-label">Observación</label>
+                        <textarea id="modalValidarPagoComentario" class="form-control" rows="3" placeholder="Ingrese una observación..."></textarea>
+                    </div>
+                    <div class="alert alert-info small" id="modalValidarPagoInfo"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-primary" onclick="confirmarValidarPago()">Guardar validación</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Bootstrap JS Bundle -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
     <!-- Script del Panel Administrador -->
     <script>
         const API_BASE = '/api';
-        let modalProductoBS, modalCategoriaBS, modalAjusteBS, modalPedidoBS;
+        let modalProductoBS, modalCategoriaBS, modalAjusteBS, modalPedidoBS, modalValidarPagoBS;
         let chartVentasInstance = null;
         let chartInventarioInstance = null;
         const MAX_IMAGEN_BYTES = 500 * 1024;
@@ -766,6 +791,7 @@
             modalCategoriaBS = new bootstrap.Modal(document.getElementById('modalCategoria'));
             modalAjusteBS = new bootstrap.Modal(document.getElementById('modalAjuste'));
             modalPedidoBS = new bootstrap.Modal(document.getElementById('modalPedido'));
+            modalValidarPagoBS = new bootstrap.Modal(document.getElementById('modalValidarPago'));
 
             inicializarCargaImagen();
             cargarDashboard();
@@ -1577,22 +1603,42 @@
             });
         }
 
-        async function validarPago(idPedido, estado) {
-            const comentario = prompt(`Ingrese una observación para la validación (${estado}):`, `Pago validado por administrador`);
-            if (comentario === null) return;
+        function validarPago(idPedido, estado) {
+            document.getElementById('modalValidarPagoId').value = idPedido;
+            document.getElementById('modalValidarPagoEstado').value = estado;
+            const esAprobar = estado === 'APROBADO';
+            document.getElementById('modalValidarPagoTitulo').textContent = esAprobar ? 'Aprobar Pago' : 'Rechazar Pago';
+            document.getElementById('modalValidarPagoComentario').value = esAprobar ? 'Pago validado por administrador' : 'Pago rechazado por administrador';
+            const info = document.getElementById('modalValidarPagoInfo');
+            info.textContent = esAprobar ? 'Esta acción aprobará el pago del pedido.' : 'Esta acción rechazará el pago del pedido.';
+            info.className = esAprobar ? 'alert alert-info small' : 'alert alert-danger small';
+            modalValidarPagoBS.show();
+        }
 
-            const res = await fetch(`${API_BASE}/admin/pagos/${idPedido}/validar`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ estado, comentario })
-            });
-
-            if (res.ok) {
-                showToast(`Pago marcado como ${estado} exitosamente`);
-                cargarPagosValidacion();
-            } else {
-                const err = await res.json();
-                showToast(err.message || 'Error al validar pago', true);
+        async function confirmarValidarPago() {
+            const idPedido = document.getElementById('modalValidarPagoId').value;
+            const estado = document.getElementById('modalValidarPagoEstado').value;
+            const comentario = document.getElementById('modalValidarPagoComentario').value.trim();
+            if (!comentario) {
+                showToast('Debe ingresar una observación', true);
+                return;
+            }
+            modalValidarPagoBS.hide();
+            try {
+                const res = await fetch(`${API_BASE}/admin/pagos/${idPedido}/validar`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ estado, comentario })
+                });
+                if (res.ok) {
+                    showToast(`Pago marcado como ${estado} exitosamente`);
+                    cargarPagosValidacion();
+                } else {
+                    const err = await res.json();
+                    showToast(err.message || 'Error al validar pago', true);
+                }
+            } catch (e) {
+                showToast('Error al validar pago', true);
             }
         }
 
