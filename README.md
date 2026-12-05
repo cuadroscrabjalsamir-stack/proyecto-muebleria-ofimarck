@@ -1,5 +1,7 @@
 # Sistema Web Mueblería Ofimarck — Módulo Administrador & Backend
 
+[![CI](https://github.com/cuadroscrabjalsamir-stack/proyecto-muebleria-ofimarck/actions/workflows/ci.yml/badge.svg)](https://github.com/cuadroscrabjalsamir-stack/proyecto-muebleria-ofimarck/actions/workflows/ci.yml)
+
 Plataforma integral de comercio electrónico y gestión de inventarios para **Mueblería Ofimarck** (Trabajo Final — Curso Integrador I).
 
 **Aplicación en producción:** [https://ofimarck-web.onrender.com](https://ofimarck-web.onrender.com)  
@@ -71,7 +73,7 @@ Despliegue en **Render** con Docker, PostgreSQL gestionado, perfil `production` 
 
 ## 📚 Documentación y Enlaces
 
-- **Javadoc:** [docs/apidocs](docs/apidocs/index.html) · [GitHub Pages](https://cuadroscrabjalsamir-stack.github.io/proyecto-muebleria-ofimarck/apidocs/) *(habilitar Pages desde `/docs`)*
+- **Javadoc:** [docs/apidocs](docs/apidocs/index.html) · [GitHub Pages](https://cuadroscrabjalsamir-stack.github.io/proyecto-muebleria-ofimarck/apidocs/) *(publicado desde `/docs`)*
 - **Prototipo UX/UI (Figma):** [Prototipo-UX-UI](https://www.figma.com/design/r1TDTkchB7Ict6mbYjz7l0/Prototipo-UX-UI)
 - **Guía de despliegue:** [DESPLIEGUE-DOCKER-RENDER.md](DESPLIEGUE-DOCKER-RENDER.md)
 - **Script de base de datos:** [database/ofimarck-ddl-datos.sql](database/ofimarck-ddl-datos.sql)
