@@ -2,14 +2,18 @@
 
 Plataforma integral de comercio electrónico y gestión de inventarios para **Mueblería Ofimarck** (Trabajo Final — Curso Integrador I).
 
+**Aplicación en producción:** [https://ofimarck-web.onrender.com](https://ofimarck-web.onrender.com)  
+**Repositorio:** [github.com/cuadroscrabjalsamir-stack/proyecto-muebleria-ofimarck](https://github.com/cuadroscrabjalsamir-stack/proyecto-muebleria-ofimarck)
+
 ## 🚀 Componentes Desarrollados
 
-### 1. Base de Datos Relacional (PostgreSQL 15+)
-- **Esquema:** `muebleria` con 12 tablas relacionales normalizadas (3FN):
-  - `rol`, `usuario`, `direccion_envio`
-  - `categoria`, `producto`
+### 1. Base de Datos Relacional (PostgreSQL 18)
+- **Esquema:** `muebleria` con 13 tablas relacionales normalizadas (3FN):
+  - `rol`, `usuario`, `direccion_envio`, `password_reset_token`
+  - `categoria`, `producto`, `producto_imagen`
   - `pedido`, `detalle_pedido`, `pago`, `envio`
   - `movimiento_inventario` (Kardex), `historial_estado_pedido`
+- **Migraciones versionadas con Flyway:** `V1` a `V7` (esquema, datos semilla, triggers, imágenes, reservas con adelanto y stock reservado).
 - **Automatizaciones por Triggers:**
   - Generación de código de pedido (`ORD-YYYYMMDD-XXXX`).
   - Validación de stock antes del pedido.
@@ -51,6 +55,33 @@ Plataforma integral de comercio electrónico y gestión de inventarios para **Mu
 - **Validación de Pagos:** Panel para aprobar o rechazar transferencias bancarias.
 - **Exportación:** Botones de descarga directa de reportes en Excel y PDF.
 - **Usuarios & Roles:** Monitoreo y control de acceso.
+
+---
+
+## 🌐 Aplicación en Producción
+
+| Recurso | Enlace |
+|---|---|
+| Portal y catálogo | [https://ofimarck-web.onrender.com](https://ofimarck-web.onrender.com) |
+| Panel administrador | [https://ofimarck-web.onrender.com/admin](https://ofimarck-web.onrender.com/admin) |
+| Health check | [https://ofimarck-web.onrender.com/actuator/health](https://ofimarck-web.onrender.com/actuator/health) |
+
+Despliegue en **Render** con Docker, PostgreSQL gestionado, perfil `production` y
+`autoDeploy` desde la rama `main`. Las migraciones Flyway se aplican al iniciar.
+
+## 📚 Documentación y Enlaces
+
+- **Javadoc:** [docs/apidocs](docs/apidocs/index.html) · [GitHub Pages](https://cuadroscrabjalsamir-stack.github.io/proyecto-muebleria-ofimarck/apidocs/) *(habilitar Pages desde `/docs`)*
+- **Prototipo UX/UI (Figma):** [Prototipo-UX-UI](https://www.figma.com/design/r1TDTkchB7Ict6mbYjz7l0/Prototipo-UX-UI)
+- **Guía de despliegue:** [DESPLIEGUE-DOCKER-RENDER.md](DESPLIEGUE-DOCKER-RENDER.md)
+- **Script de base de datos:** [database/ofimarck-ddl-datos.sql](database/ofimarck-ddl-datos.sql)
+
+## 🧪 Pruebas
+
+```bash
+mvn test        # 7 pruebas automatizadas (JUnit 5 + Mockito)
+mvn verify      # empaquetado y verificación
+```
 
 ---
 

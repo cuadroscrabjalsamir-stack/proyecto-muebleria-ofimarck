@@ -1,0 +1,12 @@
+com.ofimarck
+com.ofimarck.data
+com.ofimarck.dto.response
+com.ofimarck.dto.request
+com.ofimarck.exception
+com.ofimarck.service
+com.ofimarck.util
+com.ofimarck.domain
+com.ofimarck.config
+com.ofimarck.mapper
+com.ofimarck.repository
+com.ofimarck.controller
