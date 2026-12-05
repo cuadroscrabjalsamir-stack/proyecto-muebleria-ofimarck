@@ -34,9 +34,6 @@ public class Producto {
     @Column(name = "stock", nullable = false)
     private Integer stock = 0;
 
-    @Column(name = "stock_reservado", nullable = false)
-    private Boolean stockReservado = false;
-
     @Column(name = "stock_minimo", nullable = false)
     private Integer stockMinimo = 0;
 
@@ -121,14 +118,6 @@ public class Producto {
 
     public void setStock(Integer stock) {
         this.stock = stock;
-    }
-
-    public Boolean getStockReservado() {
-        return stockReservado;
-    }
-
-    public void setStockReservado(Boolean stockReservado) {
-        this.stockReservado = stockReservado;
     }
 
     public Integer getStockMinimo() {

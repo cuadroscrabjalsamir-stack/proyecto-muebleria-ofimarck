@@ -34,6 +34,15 @@ public class DetallePedido {
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
+    /**
+     * true cuando la última unidad se descontó al crear el pedido.
+     * Permite que el trigger fn_confirmar_pago no vuelva a descontar stock
+     * al aprobar el pago y que las devoluciones afecten solo a los detalles
+     * que realmente reservaron unidades.
+     */
+    @Column(name = "stock_reservado", nullable = false)
+    private Boolean stockReservado = false;
+
     public DetallePedido() {}
 
     public Long getIdDetalle() { return idDetalle; }
@@ -56,4 +65,7 @@ public class DetallePedido {
 
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
+
+    public Boolean getStockReservado() { return stockReservado; }
+    public void setStockReservado(Boolean stockReservado) { this.stockReservado = stockReservado; }
 }

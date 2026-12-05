@@ -205,6 +205,32 @@ public class PedidoService implements IPedidoService {
         pedido.setEstado(nuevoEstado);
         Pedido guardado = pedidoRepository.save(pedido);
 
+        // Si el pedido se cancela/rechaza manualmente desde PENDIENTE o RESERVADO,
+        // el trigger fn_restaurar_stock no actúa (solo desde PAGADO/EN_PREPARACION/
+        // EN_TRANSITO). Devolver aquí el stock que pudo haberse reservado al crear
+        // el pedido (última unidad) según el flag en cada detalle.
+        boolean estadoAnteriorPagado = "PAGADO".equals(estadoAnterior)
+                || "EN_PREPARACION".equals(estadoAnterior)
+                || "EN_TRANSITO".equals(estadoAnterior);
+        if (("CANCELADO".equals(nuevoEstado) || "RECHAZADO".equals(nuevoEstado))
+                && !estadoAnteriorPagado) {
+            for (DetallePedido detalle : pedido.getDetalles()) {
+                if (!Boolean.TRUE.equals(detalle.getStockReservado())) {
+                    continue;
+                }
+                Producto producto = productoRepository.findByIdForUpdate(
+                                detalle.getProducto().getIdProducto())
+                        .orElse(null);
+                if (producto != null) {
+                    producto.setStock(producto.getStock() + detalle.getCantidad());
+                    productoRepository.save(producto);
+                    log.info("stock_devuelto_cancelacion_manual productoId={} nombre={} cantidadDevuelta={} stockNuevo={} idPedido={}",
+                            producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
+                            producto.getStock(), idPedido);
+                }
+            }
+        }
+
         // Registrar transición en el historial de auditoría
         HistorialEstadoPedido h = new HistorialEstadoPedido();
         h.setPedido(pedido);
@@ -315,30 +341,10 @@ public class PedidoService implements IPedidoService {
             }
             pedidoRepository.save(pedido);
 
-            // Descontar stock permanente para productos que no se reservaron al crear
-            // (es decir, aquellos con stock > cantidad al momento del checkout).
-            // Se usa SELECT FOR UPDATE para evitar condiciones de carrera entre
-            // aprobaciones concurrentes de pagos.
-            for (DetallePedido detalle : pedido.getDetalles()) {
-                Producto producto = productoRepository.findByIdForUpdate(detalle.getProducto().getIdProducto())
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "Producto no encontrado con ID: " + detalle.getProducto().getIdProducto()));
-                if (Boolean.TRUE.equals(producto.getStockReservado())) {
-                    // El stock ya fue descontado al crear el pedido (última unidad), no volver a descontar.
-                    continue;
-                }
-                if (producto.getStock() < detalle.getCantidad()) {
-                    throw new StockInsuficienteException(
-                            "Stock insuficiente al aprobar el pago para el producto '" + producto.getNombre() +
-                                    "'. Stock disponible: " + producto.getStock() +
-                                    ", cantidad requerida: " + detalle.getCantidad());
-                }
-                producto.setStock(producto.getStock() - detalle.getCantidad());
-                productoRepository.save(producto);
-                log.info("stock_descontado_aprobacion productoId={} nombre={} stockNuevo={} cantidad={} idPedido={}",
-                        producto.getIdProducto(), producto.getNombre(), producto.getStock(),
-                        detalle.getCantidad(), idPedido);
-            }
+            // El descuento de stock lo realiza el trigger fn_confirmar_pago
+            // (V3/V6) al cambiar el pago a APROBADO. Si el stock fue reservado
+            // al crear el pedido (última unidad), el trigger no vuelve a
+            // descontar. No duplicar aquí el descuento.
         } else if ("RECHAZADO".equals(nuevoEstado)) {
             if (esReserva) {
                 pedido.setEstado("CANCELADO");
@@ -348,20 +354,21 @@ public class PedidoService implements IPedidoService {
             }
             pedidoRepository.save(pedido);
 
-            // Devolver stock reservado solo para productos que se reservaron al crear
-            // (última unidad). Los que no se reservaron (stock > cantidad) nunca se tocaron.
+            // Devolver stock reservado solo para los detalles que reservaron la
+            // última unidad al crear el pedido (stock_reservado en detalle_pedido).
+            // Los que no se reservaron (stock > cantidad) nunca se tocaron.
             for (DetallePedido detalle : pedido.getDetalles()) {
+                if (!Boolean.TRUE.equals(detalle.getStockReservado())) {
+                    continue;
+                }
                 Producto producto = productoRepository.findByIdForUpdate(detalle.getProducto().getIdProducto())
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "Producto no encontrado con ID: " + detalle.getProducto().getIdProducto()));
-                if (Boolean.TRUE.equals(producto.getStockReservado())) {
-                    producto.setStock(producto.getStock() + detalle.getCantidad());
-                    producto.setStockReservado(false);
-                    productoRepository.save(producto);
-                    log.info("stock_devuelto_rechazo productoId={} nombre={} stockNuevo={} cantidadDevuelta={} idPedido={}",
-                            producto.getIdProducto(), producto.getNombre(), producto.getStock(),
-                            detalle.getCantidad(), idPedido);
-                }
+                producto.setStock(producto.getStock() + detalle.getCantidad());
+                productoRepository.save(producto);
+                log.info("stock_devuelto_rechazo productoId={} nombre={} stockNuevo={} cantidadDevuelta={} idPedido={}",
+                        producto.getIdProducto(), producto.getNombre(), producto.getStock(),
+                        detalle.getCantidad(), idPedido);
             }
         }
 

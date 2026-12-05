@@ -31,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -118,7 +120,10 @@ public class PedidoClienteService implements IPedidoClienteService {
         Preconditions.checkArgument(carrito != null && !carrito.isEmpty(),
                 "El carrito está vacío. Agregue productos antes de proceder al checkout.");
 
-        // Validar stock de cada item antes de crear el pedido y reservar última unidad
+        // Validar stock de cada item antes de crear el pedido (bloqueo de fila).
+        // La reserva de la última unidad se hace DESPUÉS de insertar los detalles,
+        // porque el trigger fn_validar_stock_detalle exige el stock intacto.
+        Set<Integer> reservarUltimaUnidad = new HashSet<>();
         for (CarritoItem item : carrito.getItems()) {
             Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
@@ -130,13 +135,9 @@ public class PedidoClienteService implements IPedidoClienteService {
                         producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
                 throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
             }
-            // Reservar stock solo cuando el producto se agota (última unidad disponible)
+            // Si la compra consume todo el stock, la unidad se reserva.
             if (producto.getStock() - item.getCantidad() <= 0) {
-                producto.setStock(producto.getStock() - item.getCantidad());
-                producto.setStockReservado(true);
-                productoRepository.save(producto);
-                log.info("stock_reservado_ultima_unidad productoId={} nombre={} stockNuevo={} cantidad={}",
-                        producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
+                reservarUltimaUnidad.add(item.getIdProducto());
             }
         }
 
@@ -170,6 +171,7 @@ public class PedidoClienteService implements IPedidoClienteService {
                     detalle.setCantidad(item.getCantidad());
                     detalle.setPrecioUnitario(item.getPrecioUnitario());
                     detalle.setSubtotal(item.getSubtotal());
+                    detalle.setStockReservado(reservarUltimaUnidad.contains(item.getIdProducto()));
                     return detalle;
                 })
                 .collect(Collectors.toList());
@@ -179,6 +181,23 @@ public class PedidoClienteService implements IPedidoClienteService {
         detallesInmutables.forEach(detallePedidoRepository::save);
 
         pedidoGuardado.getDetalles().addAll(detalles);
+
+        // Descontar las unidades reservadas DESPUÉS de insertar los detalles: el
+        // trigger fn_validar_stock_detalle exige el stock original al validar el
+        // detalle. El bloqueo con SELECT FOR UPDATE se mantiene hasta el commit,
+        // así que ningún otro checkout puede tomar la misma unidad.
+        for (CarritoItem item : carrito.getItems()) {
+            if (!reservarUltimaUnidad.contains(item.getIdProducto())) {
+                continue;
+            }
+            Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Producto no encontrado: " + item.getIdProducto()));
+            producto.setStock(producto.getStock() - item.getCantidad());
+            productoRepository.save(producto);
+            log.info("stock_reservado_ultima_unidad productoId={} nombre={} stockNuevo={} cantidad={}",
+                    producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
+        }
 
         // Referencia generada por el servidor: el valor enviado por el cliente
         // se ignora por completo para evitar manipulaciones.
@@ -237,7 +256,9 @@ public class PedidoClienteService implements IPedidoClienteService {
         Preconditions.checkArgument(carrito != null && !carrito.isEmpty(),
                 "El carrito está vacío. Agregue productos antes de reservar.");
 
-        // Validar stock de cada item antes de crear la reserva y reservar última unidad
+        // Validar stock de cada item antes de crear la reserva (bloqueo de fila).
+        // La reserva de la última unidad se hace DESPUÉS de insertar los detalles,
+        // porque el trigger fn_validar_stock_detalle exige el stock intacto.
         for (CarritoItem item : carrito.getItems()) {
             Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.getIdProducto()));
@@ -248,14 +269,6 @@ public class PedidoClienteService implements IPedidoClienteService {
                 log.warn("stock_insuficiente_reserva productoId={} nombre={} stockDisponible={} cantidadSolicitada={}",
                         producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
                 throw new BadRequestException("Stock insuficiente para: " + producto.getNombre());
-            }
-            // Reservar stock solo cuando el producto se agota (última unidad disponible)
-            if (producto.getStock() - item.getCantidad() <= 0) {
-                producto.setStock(producto.getStock() - item.getCantidad());
-                producto.setStockReservado(true);
-                productoRepository.save(producto);
-                log.info("stock_reservado_ultima_unidad_reserva productoId={} nombre={} stockNuevo={} cantidad={}",
-                        producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
             }
         }
 
@@ -301,6 +314,7 @@ public class PedidoClienteService implements IPedidoClienteService {
                     detalle.setCantidad(item.getCantidad());
                     detalle.setPrecioUnitario(item.getPrecioUnitario());
                     detalle.setSubtotal(item.getSubtotal());
+                    detalle.setStockReservado(reservarUltimaUnidad.contains(item.getIdProducto()));
                     return detalle;
                 })
                 .collect(Collectors.toList());
@@ -309,6 +323,23 @@ public class PedidoClienteService implements IPedidoClienteService {
         detallesInmutables.forEach(detallePedidoRepository::save);
 
         pedidoGuardado.getDetalles().addAll(detalles);
+
+        // Descontar las unidades reservadas DESPUÉS de insertar los detalles: el
+        // trigger fn_validar_stock_detalle exige el stock original al validar el
+        // detalle. El bloqueo con SELECT FOR UPDATE se mantiene hasta el commit,
+        // así que ningún otro checkout puede tomar la misma unidad.
+        for (CarritoItem item : carrito.getItems()) {
+            if (!reservarUltimaUnidad.contains(item.getIdProducto())) {
+                continue;
+            }
+            Producto producto = productoRepository.findByIdForUpdate(item.getIdProducto())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Producto no encontrado: " + item.getIdProducto()));
+            producto.setStock(producto.getStock() - item.getCantidad());
+            productoRepository.save(producto);
+            log.info("stock_reservado_ultima_unidad_reserva productoId={} nombre={} stockNuevo={} cantidad={}",
+                    producto.getIdProducto(), producto.getNombre(), producto.getStock(), item.getCantidad());
+        }
 
         // Referencia generada por el servidor para el pago del adelanto
         String referencia = obtenerReferenciaSesion(session);
@@ -370,26 +401,45 @@ public class PedidoClienteService implements IPedidoClienteService {
         log.info("expiracion_reservas cantidad={} ahora={}", reservasVencidas.size(), ahora);
 
         for (Pedido pedido : reservasVencidas) {
-            // Solo se restaura el stock si el adelanto fue aprobado, porque el
-            // trigger fn_confirmar_pago es quien lo descuenta al validar el pago.
-            boolean stockDescontado = pedido.getPago() != null
+            // El stock pudo descontarse de dos formas:
+            //  1. Al aprobar el pago, el trigger fn_confirmar_pago descuenta los
+            //     detalles que no reservaron stock.
+            //  2. Al crear el pedido se descuentan los detalles marcados con
+            //     stock_reservado = true (última unidad).
+            // Al expirar hay que devolver las unidades descontadas por cualquiera
+            // de las dos vías.
+            boolean pagoAprobado = pedido.getPago() != null
                     && "APROBADO".equalsIgnoreCase(pedido.getPago().getEstado());
 
-            if (stockDescontado) {
-                // Restaurar stock de cada producto del detalle
+            boolean estadoPagado = "PAGADO".equalsIgnoreCase(pedido.getEstado())
+                    || "EN_PREPARACION".equalsIgnoreCase(pedido.getEstado())
+                    || "EN_TRANSITO".equalsIgnoreCase(pedido.getEstado());
+
+            // Si el pedido está en un estado pagado, el trigger fn_restaurar_stock
+            // devolverá el stock al pasar a CANCELADO. Evitar la doble devolución.
+            if (!estadoPagado) {
                 for (DetallePedido detalle : pedido.getDetalles()) {
-                    Producto producto = detalle.getProducto();
+                    if (!pagoAprobado && !Boolean.TRUE.equals(detalle.getStockReservado())) {
+                        continue;
+                    }
+                    Producto producto = productoRepository.findByIdForUpdate(
+                                    detalle.getProducto().getIdProducto())
+                            .orElse(null);
+                    if (producto == null) {
+                        continue;
+                    }
+
                     Integer stockNuevo = producto.getStock() + detalle.getCantidad();
                     producto.setStock(stockNuevo);
                     productoRepository.save(producto);
 
-                    // Registrar movimiento de inventario (restauración por expiración)
-                    // Nota: se reutiliza el usuario del pedido para la auditoría
                     log.info("stock_restaurado_expiracion productoId={} nombre={} cantidadRestaurada={} stockNuevo={} pedido={}",
                             producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
                             stockNuevo, pedido.getIdPedido());
                 }
-            } else if (pedido.getPago() != null
+            }
+
+            if (!pagoAprobado && pedido.getPago() != null
                     && "PENDIENTE".equalsIgnoreCase(pedido.getPago().getEstado())) {
                 // El adelanto nunca fue validado: se anula para que no pueda
                 // aprobarse después de vencida la reserva.
@@ -401,9 +451,9 @@ public class PedidoClienteService implements IPedidoClienteService {
             pedido.setEstado("CANCELADO");
             pedidoRepository.save(pedido);
 
-            log.info("reserva_expirada idPedido={} codigo={} idUsuario={} adelantoRetenido={} stockDescontado={}",
+            log.info("reserva_expirada idPedido={} codigo={} idUsuario={} adelantoRetenido={} pagoAprobado={}",
                     pedido.getIdPedido(), pedido.getCodigo(), pedido.getUsuario().getIdUsuario(),
-                    pedido.getMontoAdelanto(), stockDescontado);
+                    pedido.getMontoAdelanto(), pagoAprobado);
         }
     }
 
